@@ -12,10 +12,12 @@
       <tr>
         <td><b>{{ $d->name }}</b>
           @if ($d->type === 'mikrotik')<div class="muted" style="font-size:12px">link: {{ $d->opt('wan_interface') }} · {{ (float) $d->opt('wan_capacity_mbps') }} Mbps</div>
-          @else<div class="muted" style="font-size:12px">PONs: {{ $d->opt('pons') ?: '1,2,3,4' }}</div>@endif
+          @elseif ($d->type === 'hioso')<div class="muted" style="font-size:12px">PONs: {{ $d->opt('pons') ?: '1,2,3,4' }}</div>
+          @elseif ($d->type === 'snmp')<div class="muted" style="font-size:12px">porta: {{ $d->opt('interface') }}@if ($d->opt('is_link')) · link @endif</div>
+          @elseif ($d->opt('is_link'))<div class="muted" style="font-size:12px">link</div>@endif
         </td>
         <td>{{ $d->typeName() }}</td>
-        <td class="num">{{ $d->host }}:{{ $d->port }}</td>
+        <td class="num">{{ $d->host }}@if ($d->port):{{ $d->port }}@endif</td>
         <td>{{ $d->username ?: '—' }}</td>
         <td>
           @if (! $d->active)<span class="st off">Desativado</span>

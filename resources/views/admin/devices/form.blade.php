@@ -35,15 +35,15 @@
       <div class="field"><label for="host">Endereço (IP ou host)</label>
         <input id="host" name="host" required value="{{ old('host', $device->host) }}" placeholder="Ex.: 192.168.88.1">
       </div>
-      <div class="field"><label for="port">Porta</label>
-        <input id="port" name="port" type="number" min="1" max="65535" required value="{{ old('port', $device->port) }}">
+      <div class="field" data-type="mikrotik hioso snmp"><label for="port">Porta</label>
+        <input id="port" name="port" type="number" min="1" max="65535" value="{{ old('port', $device->port) }}">
         <small id="portHint"></small>
       </div>
-      <div class="field"><label for="username">Usuário</label>
+      <div class="field" data-type="mikrotik hioso"><label for="username">Usuário</label>
         <input id="username" name="username" value="{{ old('username', $device->username) }}" autocomplete="off">
       </div>
-      <div class="field"><label for="password">Senha</label>
-        <input id="password" name="password" type="password" autocomplete="new-password" @if(! $device->exists) required @endif
+      <div class="field" data-type="mikrotik hioso snmp"><label for="password" id="passLabel">Senha</label>
+        <input id="password" name="password" type="password" autocomplete="new-password"
           placeholder="{{ $device->exists ? 'Deixe em branco para manter a atual' : '' }}">
       </div>
       <div class="field" data-type="hioso"><label for="enable_password">Senha do enable <span class="hint">se for diferente</span></label>
@@ -72,6 +72,25 @@
         <small>Separados por vírgula. Ficam fora da contagem de clientes e dos relatórios.</small>
       </div>
     </div>
+  </section>
+
+  <section class="fs" data-type="snmp">
+    <h2>Porta monitorada <span class="hint">o SNMP precisa estar ligado no equipamento (v2c, só leitura)</span></h2>
+    <div class="row">
+      <div class="field"><label for="interface">Nome da porta</label>
+        <input id="interface" name="interface" value="{{ $o('interface') }}" placeholder="Ex.: ether5, sfp-sfpplus1, GigabitEthernet0/1">
+        <small>Nome exato no equipamento, ou o número (ifIndex). Use "Testar" para ver a lista de portas.</small>
+      </div>
+      <div class="field"><label for="capacity_mbps">Capacidade (Mbps) <span class="hint">opcional</span></label>
+        <input id="capacity_mbps" name="capacity_mbps" type="number" min="1" step="any" value="{{ $o('capacity_mbps') }}" placeholder="Em branco = velocidade da porta">
+      </div>
+    </div>
+  </section>
+
+  <section class="fs" data-type="snmp ping">
+    <h2>Alarme</h2>
+    <label class="check"><input type="checkbox" name="is_link" value="1" @checked(old('is_link', $device->opt('is_link', false)))> Este equipamento é um link: avisar a queda como "Queda de link"</label>
+    <small class="muted" style="display:block;margin-top:6px">Desmarcado, a queda é avisada como "Porta de equipamento caiu" ou "Equipamento sem resposta".</small>
   </section>
 
   <section class="fs" data-type="hioso">
@@ -118,13 +137,15 @@
 <script>
 {
   const type = document.getElementById("type"), port = document.getElementById("port");
-  const defaults = { mikrotik: 22, hioso: 23 };
+  const defaults = { mikrotik: 22, hioso: 23, snmp: 161, ping: "" };
+  const hints = { mikrotik: "Porta do SSH na RB (padrão 22)", hioso: "Porta do Telnet na OLT (padrão 23)", snmp: "Porta do SNMP (padrão 161)", ping: "" };
   let touched = port.value !== "" && Number(port.value) !== defaults[type.value];
   port.addEventListener("input", () => (touched = true));
   function sync() {
-    document.querySelectorAll("[data-type]").forEach((el) => (el.style.display = el.dataset.type === type.value ? "" : "none"));
+    document.querySelectorAll("[data-type]").forEach((el) => (el.style.display = el.dataset.type.split(" ").includes(type.value) ? "" : "none"));
     if (!touched || port.value === "") port.value = defaults[type.value];
-    document.getElementById("portHint").textContent = type.value === "mikrotik" ? "Porta do SSH na RB (padrão 22)" : "Porta do Telnet na OLT (padrão 23)";
+    document.getElementById("portHint").textContent = hints[type.value];
+    document.getElementById("passLabel").textContent = type.value === "snmp" ? "Community SNMP" : "Senha";
   }
   type.addEventListener("change", sync);
   sync();

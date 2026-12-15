@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\ContactController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
@@ -38,6 +39,15 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
         Route::put('equipamentos/{device}', [DeviceController::class, 'update'])->name('devices.update');
         Route::delete('equipamentos/{device}', [DeviceController::class, 'destroy'])->name('devices.destroy');
         Route::post('equipamentos/{device}/testar', [DeviceController::class, 'test'])->name('devices.test')->middleware('throttle:10,1');
+
+        Route::get('notificacoes', [ContactController::class, 'index'])->name('contacts.index');
+        Route::get('notificacoes/nova', [ContactController::class, 'create'])->name('contacts.create');
+        Route::post('notificacoes', [ContactController::class, 'store'])->name('contacts.store');
+        Route::get('notificacoes/{contact}/editar', [ContactController::class, 'edit'])->name('contacts.edit');
+        Route::put('notificacoes/{contact}', [ContactController::class, 'update'])->name('contacts.update');
+        Route::delete('notificacoes/{contact}', [ContactController::class, 'destroy'])->name('contacts.destroy');
+        Route::post('notificacoes/teste', [ContactController::class, 'test'])->name('contacts.test_all')->middleware('throttle:6,1');
+        Route::post('notificacoes/{contact}/teste', [ContactController::class, 'test'])->name('contacts.test')->middleware('throttle:6,1');
     });
     Route::middleware('papel:admin')->group(function () {
         Route::get('usuarios', [UserController::class, 'index'])->name('users.index');

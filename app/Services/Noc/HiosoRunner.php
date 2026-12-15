@@ -29,7 +29,7 @@ class HiosoRunner extends Runner
         $samples = ['olt.ping_ms' => $ping['ms'], 'olt.loss_pct' => $ping['loss'], 'olt.up' => $up ? 1 : 0];
         [, $prev] = Store::getState($this->key('olt'));
         $state = array_merge($prev ?: [], ['up' => $up, 'ping_ms' => $ping['ms'], 'loss_pct' => $ping['loss']]);
-        $this->flag('olt_down', ! $up, 'critico', 'OLT não responde ao ping', 'OLT respondendo novamente');
+        $this->flag('olt_down', ! $up, 'critico', 'OLT não responde ao ping', 'OLT respondendo novamente', 'equipamento');
 
         if ($now - $this->lastTelnet >= $cfg['poll_seconds']) {
             $this->lastTelnet = $now;

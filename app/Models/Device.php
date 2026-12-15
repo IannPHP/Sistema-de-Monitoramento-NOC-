@@ -20,7 +20,12 @@ class Device extends Model
     public const TYPES = [
         'mikrotik' => 'MikroTik (RB) · SSH',
         'hioso' => 'OLT Hioso · Telnet',
+        'snmp' => 'Porta de equipamento · SNMP',
+        'ping' => 'Equipamento · só ping',
     ];
+
+    /** Porta padrão de cada tipo. */
+    public const PORTS = ['mikrotik' => 22, 'hioso' => 23, 'snmp' => 161, 'ping' => 0];
 
     protected function casts(): array
     {
@@ -60,6 +65,18 @@ class Device extends Model
             'olt_interface' => $this->opt('olt_interface'),
             // logins PPPoE que não são clientes (ex.: o link que chega por PPPoE)
             'ppp_ignore' => self::list((string) $this->opt('ppp_ignore', '')),
+        ];
+    }
+
+    /** Porta de outro equipamento (switch, roteador do POP...) lida por SNMP v2c. */
+    public function snmpConfig(): array
+    {
+        return [
+            'host' => $this->host, 'port' => $this->port ?: 161,
+            'community' => $this->password ?: 'public',   // a community fica criptografada como senha
+            'interface' => (string) $this->opt('interface', ''),
+            'capacity_mbps' => (float) $this->opt('capacity_mbps', 0) ?: null,
+            'is_link' => (bool) $this->opt('is_link', false),   // queda desta porta = queda de link
         ];
     }
 

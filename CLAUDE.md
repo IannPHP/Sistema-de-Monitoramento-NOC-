@@ -8,6 +8,9 @@ Laravel 13 (PHP 8.4) + JS puro com uPlot, SQLite, Docker (FrankenPHP). Textos da
 - `php artisan noc:coletar` (container `coletor`) roda em loop: `Monitor.php` lê os equipamentos ativos a cada ciclo e chama um Runner por equipamento.
   - RB MikroTik por SSH: `MikrotikRunner` + `MikrotikSsh.php` (script RouterOS que imprime linhas `RES|`, `IF|`, `PPP|`, `LINK|`).
   - OLT Hioso por Telnet: `HiosoRunner` + `HiosoOlt.php` + `Telnet.php`. Comandos por equipamento (padrões em `OLT_CMD_*`).
+  - Porta de outro equipamento por SNMP v2c: `SnmpRunner` + `SnmpPort.php` + `Snmp.php` (cliente SNMP em PHP puro, só GET/GETBULK).
+  - Equipamento só ping: `PingRunner`.
+- Alarmes: `Runner::flag()` com categoria (link, pppoe, porta, equipamento, link_cheio, outros) → `Monitor::notify()` → evento + Telegram + `Notifier` (e-mail `App\Mail\AlarmeMail`, view `emails/alarme.blade.php`) para os contatos de `noc_contacts` (Administração → Notificações). SMTP no `.env` (`MAIL_*`).
 - Métricas em `noc_samples` (ts, key, value) com chave prefixada por equipamento (`d<id>.wan.rx_bps`), eventos em `noc_events`, estado em `noc_state` (`Store.php`).
 - Relatórios (`/relatorios`, `ReportController` + `Report.php` + `reports/index.blade.php` + `public/noc/report.css`): consumo diário do link e de cada cliente PPPoE em `noc_usage` (somado pelo `MikrotikRunner` a cada coleta). Imprime em A4 e exporta CSV.
 - Permissões: `users.role` = admin | tecnico | visualizador (middleware `papel`).

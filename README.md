@@ -74,7 +74,7 @@ Arquivos principais:
 
 No painel, clique em **Administração** (canto superior direito).
 
-**Equipamentos**: cadastre cada RB e cada OLT com nome, IP, porta, usuário e senha. Dá para editar o IP, o login e as portas a qualquer momento, desativar sem apagar e usar o botão **Testar** para ver se o sistema consegue entrar. As mudanças valem no próximo ciclo de coleta, sem reiniciar. As senhas ficam criptografadas no banco.
+**Equipamentos**: cadastre cada RB, OLT ou outro equipamento com nome, IP, porta, usuário e senha. Dá para editar o IP, o login e as portas a qualquer momento, desativar sem apagar e usar o botão **Testar** para ver se o sistema consegue entrar. As mudanças valem no próximo ciclo de coleta, sem reiniciar. As senhas ficam criptografadas no banco.
 
 **Usuários** (só administrador): crie logins e escolha a permissão.
 
@@ -87,6 +87,22 @@ No painel, clique em **Administração** (canto superior direito).
 Com mais de uma RB ou OLT cadastrada, aparece um seletor no topo do painel.
 
 Quem já usava `RB_HOST`/`OLT_HOST` no `.env`: na primeira vez que o sistema sobe sem nenhum equipamento cadastrado, ele cria os equipamentos a partir do `.env`. Depois disso, vale o que estiver na Administração.
+
+Tipos de equipamento:
+
+| Tipo | Acesso | Para quê |
+|---|---|---|
+| MikroTik (RB) | SSH | link, PPPoE, CPU, consumo por cliente |
+| OLT Hioso | Telnet + ping | ONUs, sinal, PONs |
+| Porta de equipamento | SNMP v2c (porta 161) | uma porta de qualquer equipamento (switch, outra RB, roteador do POP): no ar ou caída e tráfego |
+| Equipamento só ping | ping | saber se responde, latência e perda |
+
+Na **Porta de equipamento**, a senha é a *community* SNMP e o nome da porta é o nome no equipamento
+(ex.: `ether5`, `sfp-sfpplus1`, `GigabitEthernet0/1`) ou o número dela. O botão **Testar** lista as portas.
+O SNMP precisa estar ligado no equipamento; na MikroTik: `/snmp set enabled=yes` e uma community só leitura
+liberada para o IP de onde o painel roda. Marque **"Este equipamento é um link"** para a queda ser avisada como queda de link.
+
+**Notificações**: veja a seção 5.
 
 ### RB MikroTik (SSH)
 
@@ -126,14 +142,38 @@ e cada cliente pela interface `<pppoe-usuário>` que a RB cria na conexão. Ele 
 desta versão; o que aconteceu antes não entra. Períodos em que o coletor ficou parado aparecem em
 "Tempo monitorado".
 
-## 5. Segurança
+## 5. Alarmes por e-mail (Notificações)
+
+Em **Administração → Notificações**, cadastre as pessoas que recebem os avisos (nome, e-mail, telefone) e escolha
+o que cada uma recebe: queda de link, queda em massa de PPPoE, porta caída, equipamento sem resposta, link cheio,
+outros alertas. Chega um e-mail quando a ocorrência começa e outro quando volta ao normal, com as logos da
+CODEXBOX e do cliente. O botão **Testar** manda um e-mail de teste.
+
+- **Queda de link**: a porta do link da RB caiu, ou a RB parou de responder (de fora, é assim que uma queda de link aparece). Só avisa depois de 2 coletas seguidas sem resposta.
+- **Queda em massa de PPPoE**: as sessões caíram `ALERT_PPPOE_DROP_PCT`% ou mais de uma coleta para a outra. O aviso de "normalizado" vem quando voltam 80% das sessões.
+
+Para o envio funcionar, preencha no `.env` (exemplo com Gmail) e rode `docker compose up -d`:
+
+```
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=conta@gmail.com
+MAIL_PASSWORD=senha-de-app-de-16-letras
+MAIL_FROM_ADDRESS=conta@gmail.com
+MAIL_FROM_NAME="NOC CODEXBOX"
+```
+
+No Gmail, a senha é uma **senha de app** (Conta Google → Segurança → Verificação em duas etapas → Senhas de app), não a senha normal da conta.
+O telefone fica guardado para avisos por WhatsApp/SMS, que ainda não são enviados.
+
+## 6. Segurança
 
 - As senhas dos equipamentos ficam criptografadas no banco com a `APP_KEY`. O `.env` **não vai para o GitHub** (está no `.gitignore`).
 - A coleta só lê. O usuário da RB não tem permissão de escrita.
 - Telnet não é criptografado: deixe o painel na mesma rede da OLT ou use VPN (WireGuard) entre o servidor e o provedor.
 - Não exponha a porta SSH da RB para a internet inteira: libere só o IP do servidor (`address=` no usuário e no firewall).
 
-## 6. Colocar no ar (depois)
+## 7. Colocar no ar (depois)
 
 Num servidor com Docker, com um domínio apontado para ele, mude no `.env`:
 

@@ -35,22 +35,35 @@ abstract class Runner
     }
 
     /** Liga/desliga um alerta, avisando só quando muda. */
-    protected function flag(string $key, bool $active, string $level, string $on, string $off): void
+    protected function flag(string $key, bool $active, string $level, string $on, string $off, string $category = 'outros', array $details = []): void
     {
         $was = $this->flags[$key]['active'] ?? false;
         if ($active && ! $was) {
-            $this->monitor->notify($level, $this->device->name, $on);
+            $this->monitor->notify($level, $this->device->name, $on, $category, $details, $this->device);
         } elseif (! $active && $was) {
-            $this->monitor->notify('ok', $this->device->name, $off);
+            $this->monitor->notify('ok', $this->device->name, $off, $category, $details, $this->device);
         }
         $this->flags[$key] = ['active' => $active, 'level' => $level, 'source' => $this->device->name, 'message' => $on];
+    }
+
+    private int $failures = 0;
+
+    /** Categoria da falta de resposta (na RB, de fora, ela costuma ser queda do link). */
+    protected function failCategory(): string
+    {
+        return 'equipamento';
     }
 
     public function failed(Throwable $e): void
     {
         $msg = $e->getMessage() ?: get_class($e);
+        // só avisa na 2ª coleta seguida sem resposta, para não alarmar por uma falha passageira
+        if (++$this->failures < 2) {
+            return;
+        }
         if ($this->error === null) {
-            $this->monitor->notify('critico', $this->device->name, "Sem resposta na coleta: {$msg}");
+            $this->monitor->notify('critico', $this->device->name, "Sem resposta na coleta: {$msg}", $this->failCategory(),
+                ['Endereço' => $this->device->host.($this->device->port ? ':'.$this->device->port : ''), 'Erro' => $msg], $this->device);
         }
         $this->error = $msg;
         Store::setState($this->key('erro'), $msg);
@@ -58,8 +71,9 @@ abstract class Runner
 
     protected function recovered(): void
     {
+        $this->failures = 0;
         if ($this->error !== null) {
-            $this->monitor->notify('ok', $this->device->name, 'Coleta normalizada');
+            $this->monitor->notify('ok', $this->device->name, 'Voltou a responder: coleta normalizada', $this->failCategory(), [], $this->device);
             $this->error = null;
         }
         Store::setState($this->key('erro'), null);

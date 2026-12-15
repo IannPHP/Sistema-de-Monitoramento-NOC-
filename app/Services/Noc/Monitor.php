@@ -17,9 +17,10 @@ class Monitor
     /** @var array<int, array{fp: string, runner: Runner}> */
     private array $runners = [];
 
-    public function notify(string $level, string $source, string $message): void
+    public function notify(string $level, string $source, string $message, string $category = 'outros', array $details = [], ?Device $device = null): void
     {
         Store::addEvent($level, $source, $message);
+        Notifier::alarm($level, $category, $source, $message, $details);
         Log::info("[{$level}] {$source}: {$message}");
         $a = config('noc.alerts');
         if ($a['telegram_token'] && $a['telegram_chat_id'] && $level !== 'info') {
@@ -76,6 +77,8 @@ class Monitor
                 $runner = match ($d->type) {
                     'mikrotik' => new MikrotikRunner($d, $this),
                     'hioso' => new HiosoRunner($d, $this),
+                    'snmp' => new SnmpRunner($d, $this),
+                    'ping' => new PingRunner($d, $this),
                     default => null,
                 };
                 if (! $runner) {

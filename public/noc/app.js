@@ -194,6 +194,27 @@
     el.textContent = txt;
   }
 
+  function renderOthers(list) {
+    const box = $("others");
+    box.hidden = !list || !list.length;
+    if (box.hidden) return;
+    box.innerHTML = list.map((d) => {
+      const st = d.up == null ? (d.error ? "Sem resposta" : "Sem dados") : d.up ? (d.type === "ping" ? "Respondendo" : "No ar") : (d.type === "ping" ? "Sem resposta" : "Caiu");
+      const cls = d.up == null ? "unk" : d.up ? "ok" : "down";
+      let sub;
+      if (d.type === "snmp") {
+        const pct = d.capacity_bps && d.rx_bps != null ? ` · ${nf0.format(100 * Math.max(d.rx_bps, d.tx_bps || 0) / d.capacity_bps)}%` : "";
+        sub = `<span class="sw" style="display:inline-block;background:var(--down)"></span> entrada ${bps(d.rx_bps)} · <span class="sw" style="display:inline-block;background:var(--up)"></span> saída ${bps(d.tx_bps)}${pct}`;
+      } else {
+        sub = `ping ${d.ping_ms == null ? "—" : nf1.format(d.ping_ms) + " ms"}${d.loss_pct ? ` · perda ${nf0.format(d.loss_pct)}%` : ""}`;
+      }
+      const label = d.type === "snmp" ? `${esc(d.name)} · ${esc(d.interface || "")}` : esc(d.name);
+      return `<div class="tile"><div class="label">${label}${d.is_link ? " · link" : ""}</div>
+        <div><span class="status ${cls}">${st}</span></div><div class="sub">${sub}</div>
+        ${d.error ? `<div class="sub" style="color:#ff9c9d">${esc(d.error)}</div>` : ""}</div>`;
+    }).join("");
+  }
+
   async function loadOverview() {
     let o;
     try { o = await API.get(q("overview")); } catch (e) {
@@ -203,7 +224,8 @@
     }
     document.title = `Painel NOC · ${o.client}`;
     $("client").textContent = o.client;
-    $("setup").classList.toggle("show", !o.rb_device && !o.olt_device);
+    $("setup").classList.toggle("show", !o.rb_device && !o.olt_device && !(o.others || []).length);
+    renderOthers(o.others);
     weakDbm = o.olt?.weak_dbm ?? weakDbm;
     $("weaklimit").textContent = weakDbm;
 

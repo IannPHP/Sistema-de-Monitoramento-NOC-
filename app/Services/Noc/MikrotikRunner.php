@@ -15,6 +15,9 @@ class MikrotikRunner extends Runner
 
     private ?int $prevCount = null;
 
+    /** sessões antes de uma queda em massa ainda ativa */
+    private ?array $dropBase = null;
+
     private array $usage;
 
     public function __construct(Device $device, Monitor $monitor)
@@ -23,6 +26,11 @@ class MikrotikRunner extends Runner
         $this->ssh = new MikrotikSsh($device->mikrotikConfig());
         [, $saved] = Store::getState($this->key('usage_today'));
         $this->usage = $saved ?: ['day' => null, 'users' => []];
+    }
+
+    protected function failCategory(): string
+    {
+        return 'link';
     }
 
     public function tick(int $now): void
@@ -45,11 +53,12 @@ class MikrotikRunner extends Runner
         $info = $r['info'];
         $samples = $r['samples'];
 
-        $this->flag('wan_down', ! $info['wan_up'], 'critico', "Porta do link ({$cfg['wan_interface']}) CAIU", "Porta do link ({$cfg['wan_interface']}) voltou");
+        $this->flag('wan_down', ! $info['wan_up'], 'critico', "Porta do link ({$cfg['wan_interface']}) CAIU", "Porta do link ({$cfg['wan_interface']}) voltou",
+            'link', ['Interface' => $cfg['wan_interface'], 'Contratado' => $cfg['wan_capacity_mbps'].' Mbps']);
         $cap = $cfg['wan_capacity_mbps'] * 1e6;
         $pct = $cap ? 100 * ($samples['wan.rx_bps'] ?? 0) / $cap : 0;
         $lim = config('noc.alerts.wan_usage_pct');
-        $this->flag('wan_full', $pct >= $lim, 'aviso', "Link acima de {$lim}% da capacidade", 'Consumo do link normalizado');
+        $this->flag('wan_full', $pct >= $lim, 'aviso', "Link acima de {$lim}% da capacidade", 'Consumo do link normalizado', 'link_cheio');
 
         $this->sessions($r['sessions'], $now);
         $this->usage($r, $now);
@@ -72,13 +81,21 @@ class MikrotikRunner extends Runner
             }
         }
         $count = count($sessions);
-        if ($this->prevCount) {
+        // Queda em massa: compara com a coleta anterior. O alerta fica ativo até voltarem
+        // 80% das sessões de antes da queda (ou até 2 horas), para não avisar "voltou" à toa.
+        if ($this->dropBase === null && $this->prevCount) {
             $drop = 100 * ($this->prevCount - $count) / $this->prevCount;
-            $this->flag('pppoe_drop', $drop >= config('noc.alerts.pppoe_drop_pct'), 'critico',
-                sprintf('Queda em massa de PPPoE: %d → %d sessões (%.0f%%)', $this->prevCount, $count, $drop),
-                "Sessões PPPoE voltando: {$count} online");
+            if ($this->prevCount >= 3 && $drop >= config('noc.alerts.pppoe_drop_pct')) {
+                $this->dropBase = ['count' => $this->prevCount, 'ts' => $now];
+                $this->flag('pppoe_drop', true, 'critico',
+                    sprintf('Queda em massa de PPPoE: %d → %d sessões (%.0f%%)', $this->prevCount, $count, $drop), '', 'pppoe',
+                    ['Antes' => "{$this->prevCount} sessões", 'Agora' => "{$count} sessões", 'Queda' => sprintf('%.0f%%', $drop)]);
+            }
+        } elseif ($this->dropBase !== null && ($count >= 0.8 * $this->dropBase['count'] || $now - $this->dropBase['ts'] > 7200)) {
+            $this->flag('pppoe_drop', false, 'critico', '', "Sessões PPPoE voltaram: {$count} online (antes da queda: {$this->dropBase['count']})", 'pppoe',
+                ['Antes da queda' => "{$this->dropBase['count']} sessões", 'Agora' => "{$count} sessões"]);
+            $this->dropBase = null;
         }
-        $this->prevUsers = $names;
         $this->prevCount = $count;
 
         $day = (new \DateTime('@'.$now))->setTimezone(new \DateTimeZone(config('noc.timezone')))->format('Y-m-d');

@@ -18,7 +18,7 @@ class DeviceController extends Controller
     {
         $now = time();
         $devices = Device::orderBy('type')->orderBy('name')->get()->map(function (Device $d) use ($now) {
-            [$ts] = Store::getState($d->key($d->type === 'hioso' ? 'olt' : 'rb'));
+            [$ts] = Store::getState($d->key(['mikrotik' => 'rb', 'hioso' => 'olt', 'snmp' => 'port', 'ping' => 'ping'][$d->type] ?? 'rb'));
             [, $erro] = Store::getState($d->key('erro'));
             $d->setAttribute('last_age', $ts ? $now - $ts : null);
             $d->setAttribute('last_error', $erro);
@@ -84,7 +84,10 @@ class DeviceController extends Controller
             'name' => 'required|string|max:80',
             'type' => 'required|in:'.implode(',', array_keys(Device::TYPES)),
             'host' => ['required', 'max:255', 'regex:/^[A-Za-z0-9.\-:]+$/'],
-            'port' => 'required|integer|between:1,65535',
+            'port' => 'required_unless:type,ping|nullable|integer|between:1,65535',
+            'interface' => ['required_if:type,snmp', 'nullable', 'string', 'max:80', 'regex:/^[^|<>"\'`;]+$/'],
+            'capacity_mbps' => 'nullable|numeric|min:1|max:400000',
+            'is_link' => 'nullable|boolean',
             'username' => 'nullable|string|max:120',
             'password' => 'nullable|string|max:255',
             'enable_password' => 'nullable|string|max:255',
@@ -107,7 +110,7 @@ class DeviceController extends Controller
             'ppp_ignore.regex' => 'Use só os logins separados por vírgula (ex.: poplink).',
         ]);
         $d->fill([
-            'name' => $v['name'], 'type' => $v['type'], 'host' => $v['host'], 'port' => $v['port'],
+            'name' => $v['name'], 'type' => $v['type'], 'host' => $v['host'], 'port' => $v['type'] === 'ping' ? 0 : (int) $v['port'],
             'username' => $v['username'] ?? null, 'active' => $r->boolean('active'),
         ]);
         // senha em branco = mantém a atual
@@ -117,13 +120,18 @@ class DeviceController extends Controller
         if (filled($v['enable_password'] ?? null)) {
             $d->enable_password = $v['enable_password'];
         }
-        $d->options = $v['type'] === 'mikrotik'
+        $d->options = match ($v['type']) {
+            'snmp' => array_filter(['interface' => trim((string) $v['interface']), 'capacity_mbps' => isset($v['capacity_mbps']) ? (float) $v['capacity_mbps'] : null,
+                'is_link' => $r->boolean('is_link')], fn ($x) => $x !== null && $x !== ''),
+            'ping' => ['is_link' => $r->boolean('is_link')],
+            default => $v['type'] === 'mikrotik'
             ? ['wan_interface' => $v['wan_interface'] ?: 'ether1', 'wan_capacity_mbps' => (float) ($v['wan_capacity_mbps'] ?? 1000),
                 'olt_interface' => $v['olt_interface'] ?? null,
                 'ppp_ignore' => implode(', ', Device::list((string) ($v['ppp_ignore'] ?? '')))]
             : array_filter(['pons' => $v['pons'] ?? '1,2,3,4', 'poll_seconds' => (int) ($v['poll_seconds'] ?? 120),
                 'weak_dbm' => (float) ($v['weak_dbm'] ?? -27), 'cmd_pre' => $v['cmd_pre'] ?? null,
                 'cmd_onu_info' => $v['cmd_onu_info'] ?? null, 'cmd_onu_optical' => $v['cmd_onu_optical'] ?? null,
-                'cmd_olt_optical' => $v['cmd_olt_optical'] ?? null], fn ($x) => $x !== null && $x !== '');
+                'cmd_olt_optical' => $v['cmd_olt_optical'] ?? null], fn ($x) => $x !== null && $x !== ''),
+        };
     }
 }

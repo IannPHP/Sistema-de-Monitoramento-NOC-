@@ -72,6 +72,8 @@
     </div>
   </section>
 
+  <section class="tiles others" id="others" hidden></section>
+
   <section class="grid">
     <div class="panel span-12">
       <h2>Tráfego do link <span id="wanif2">ether1</span>

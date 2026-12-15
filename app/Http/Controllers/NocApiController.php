@@ -47,7 +47,9 @@ class NocApiController extends Controller
         $rbDev = $this->device($r, 'mikrotik');
         $oltDev = $this->device($r, 'hioso');
         [, $alerts] = Store::getState('alerts');
-        $alerts = array_values(array_filter($alerts ?: [], fn ($a) => in_array($a['device_id'] ?? null, [$rbDev?->id, $oltDev?->id])));
+        $others = Device::whereIn('type', ['snmp', 'ping'])->where('active', true)->orderBy('name')->get();
+        $ids = array_merge([$rbDev?->id, $oltDev?->id], $others->pluck('id')->all());
+        $alerts = array_values(array_filter($alerts ?: [], fn ($a) => in_array($a['device_id'] ?? null, $ids)));
 
         $out = [
             'client' => config('noc.client_name'),
@@ -62,6 +64,7 @@ class NocApiController extends Controller
             'olt_traffic' => ['source' => null],
             'pppoe' => ['count' => null],
             'alerts' => $alerts,
+            'others' => $others->map(fn (Device $d) => $this->other($d, $now, $poll))->all(),
         ];
 
         if ($rbDev) {
@@ -110,6 +113,24 @@ class NocApiController extends Controller
         }
 
         return $out;
+    }
+
+    /** Situação de uma porta SNMP ou de um equipamento só com ping. */
+    private function other(Device $d, int $now, int $poll): array
+    {
+        [$ts, $st] = Store::getState($d->key($d->type === 'snmp' ? 'port' : 'ping'));
+        [, $erro] = Store::getState($d->key('erro'));
+        $stale = ! $ts || $now - $ts > max($poll * 4, 90);
+
+        return [
+            'id' => $d->id, 'name' => $d->name, 'type' => $d->type, 'host' => $d->host,
+            'interface' => $d->opt('interface'), 'is_link' => (bool) $d->opt('is_link', false),
+            'up' => $stale || $erro ? null : (bool) ($st['up'] ?? false),
+            'error' => $erro,
+            'rx_bps' => $stale ? null : ($st['rx_bps'] ?? null), 'tx_bps' => $stale ? null : ($st['tx_bps'] ?? null),
+            'capacity_bps' => $st['capacity_bps'] ?? null,
+            'ping_ms' => $stale ? null : ($st['ms'] ?? null), 'loss_pct' => $st['loss_pct'] ?? null,
+        ];
     }
 
     public function series(Request $r)

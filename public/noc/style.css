@@ -146,3 +146,4 @@ footer img { height: 26px; vertical-align: middle; opacity: .8; margin-left: 4px
 .devsel { display: flex; gap: 8px; }
 .devsel select { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 7px 10px; font: inherit; font-weight: 600; max-width: 220px; }
 .devsel select:focus { outline: none; border-color: var(--brand); }
+.tiles.others { margin-top: 14px; }

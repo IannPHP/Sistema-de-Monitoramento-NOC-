@@ -3,10 +3,14 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Check;
+use App\Models\Contact;
 use App\Models\Device;
 use App\Services\Noc\DeviceTester;
 use App\Services\Noc\Store;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,8 +21,8 @@ class DeviceController extends Controller
     public function index()
     {
         $now = time();
-        $devices = Device::orderBy('type')->orderBy('name')->get()->map(function (Device $d) use ($now) {
-            [$ts] = Store::getState($d->key(['mikrotik' => 'rb', 'hioso' => 'olt', 'snmp' => 'port', 'ping' => 'ping'][$d->type] ?? 'rb'));
+        $devices = Device::with('checks')->orderBy('type')->orderBy('name')->get()->map(function (Device $d) use ($now) {
+            [$ts] = Store::getState($d->key(['mikrotik' => 'rb', 'hioso' => 'olt', 'host' => 'checks'][$d->type] ?? 'rb'));
             [, $erro] = Store::getState($d->key('erro'));
             $d->setAttribute('last_age', $ts ? $now - $ts : null);
             $d->setAttribute('last_error', $erro);
@@ -29,22 +33,30 @@ class DeviceController extends Controller
         return view('admin.devices.index', ['devices' => $devices]);
     }
 
-    public function create()
+    public function create(Request $r)
     {
-        return view('admin.devices.form', ['device' => new Device(['type' => 'mikrotik', 'port' => 22, 'active' => true,
-            'options' => ['wan_interface' => 'ether1', 'wan_capacity_mbps' => 1000]])]);
+        $type = array_key_exists((string) $r->query('tipo'), Device::TYPES) ? $r->query('tipo') : 'mikrotik';
+        $d = new Device(['type' => $type, 'port' => Device::PORTS[$type], 'active' => true,
+            'options' => ['wan_interface' => 'ether1', 'wan_capacity_mbps' => 1000]]);
+        // host novo já vem com um ping
+        $d->setRelation('checks', collect($type === 'host' ? [new Check(['type' => 'ping', 'name' => 'Ping', 'interval_s' => 30, 'category' => 'equipamento'])] : []));
+
+        return view('admin.devices.form', ['device' => $d]);
     }
 
     public function edit(Device $device)
     {
+        $device->load('checks');
+
         return view('admin.devices.form', ['device' => $device]);
     }
 
     public function store(Request $r)
     {
         $d = new Device;
-        $this->fill($d, $r);
+        $checks = $this->fill($d, $r);
         $d->save();
+        $this->syncChecks($d, $checks);
         Store::addEvent('info', 'Administração', "{$r->user()->name} cadastrou o equipamento {$d->name}");
 
         return redirect()->route('admin.devices.index')->with('ok', "Equipamento {$d->name} cadastrado. A coleta começa no próximo ciclo.");
@@ -52,8 +64,9 @@ class DeviceController extends Controller
 
     public function update(Request $r, Device $device)
     {
-        $this->fill($device, $r);
+        $checks = $this->fill($device, $r);
         $device->save();
+        $this->syncChecks($device, $checks);
         Store::addEvent('info', 'Administração', "{$r->user()->name} alterou o equipamento {$device->name}");
 
         return redirect()->route('admin.devices.index')->with('ok', "Equipamento {$device->name} atualizado.");
@@ -65,6 +78,7 @@ class DeviceController extends Controller
         DB::table('noc_samples')->where('key', 'like', $device->key().'%')->delete();
         DB::table('noc_state')->where('name', 'like', $device->key().'%')->delete();
         DB::table('noc_usage')->where('device_id', $device->id)->delete();
+        Check::where('device_id', $device->id)->delete();
         $device->delete();
         Store::addEvent('info', 'Administração', "{$r->user()->name} removeu o equipamento {$name}");
 
@@ -77,17 +91,64 @@ class DeviceController extends Controller
         return response()->json(DeviceTester::test($device));
     }
 
-    private function fill(Device $d, Request $r): void
+    /** Grava as verificações do host: atualiza as que vieram, cria as novas e apaga as removidas. */
+    private function syncChecks(Device $d, ?array $rows): void
+    {
+        if ($rows === null) {
+            return;
+        }
+        $keep = [];
+        foreach (array_values($rows) as $i => $row) {
+            $c = isset($row['id']) ? Check::where('device_id', $d->id)->find($row['id']) : null;
+            $c ??= new Check(['device_id' => $d->id]);
+            $fields = Check::TYPES[$row['type']][2];
+            $c->fill([
+                'type' => $row['type'],
+                'name' => filled($row['name'] ?? null) ? $row['name'] : Check::TYPES[$row['type']][0],
+                'interval_s' => (int) ($row['interval_s'] ?? Check::TYPES[$row['type']][1]),
+                'category' => $row['category'] ?? 'equipamento',
+                'active' => ! empty($row['active']),
+                'position' => $i,
+                'params' => array_filter(array_intersect_key($row, array_flip($fields)), fn ($x) => $x !== null && $x !== ''),
+            ]);
+            $c->device_id = $d->id;
+            $c->save();
+            $keep[] = $c->id;
+        }
+        Check::where('device_id', $d->id)->whereNotIn('id', $keep ?: [0])->delete();
+        $d->touch();
+    }
+
+    /** @return ?array as verificações enviadas (só para host) */
+    private function fill(Device $d, Request $r): ?array
     {
         $iface = ['nullable', 'regex:/^[A-Za-z0-9._\-]+$/', 'max:60'];
         $v = $r->validate([
             'name' => 'required|string|max:80',
             'type' => 'required|in:'.implode(',', array_keys(Device::TYPES)),
             'host' => ['required', 'max:255', 'regex:/^[A-Za-z0-9.\-:]+$/'],
-            'port' => 'required_unless:type,ping|nullable|integer|between:1,65535',
-            'interface' => ['required_if:type,snmp', 'nullable', 'string', 'max:80', 'regex:/^[^|<>"\'`;]+$/'],
-            'capacity_mbps' => 'nullable|numeric|min:1|max:400000',
-            'is_link' => 'nullable|boolean',
+            'port' => 'required_unless:type,host|nullable|integer|between:1,65535',
+            'checks' => 'nullable|array|max:50',
+            'checks.*.id' => 'nullable|integer',
+            'checks.*.type' => ['required', Rule::in(array_keys(Check::TYPES))],
+            'checks.*.name' => 'nullable|string|max:80',
+            'checks.*.interval_s' => 'nullable|integer|between:10,86400',
+            'checks.*.category' => ['nullable', Rule::in(array_keys(Contact::EVENTS))],
+            'checks.*.active' => 'nullable|boolean',
+            'checks.*.port' => 'nullable|integer|between:1,65535',
+            'checks.*.url' => 'nullable|url:http,https|max:300',
+            'checks.*.keyword' => 'nullable|string|max:120',
+            'checks.*.insecure' => 'nullable|boolean',
+            'checks.*.interface' => ['nullable', 'string', 'max:80', 'regex:/^[^|<>"\'`;]+$/'],
+            'checks.*.oid' => ['nullable', 'regex:/^\.?\d+(\.\d+)+$/'],
+            'checks.*.unit' => 'nullable|string|max:12',
+            'checks.*.multiplier' => 'nullable|numeric',
+            'checks.*.min' => 'nullable|numeric',
+            'checks.*.max' => 'nullable|numeric',
+            'checks.*.max_ms' => 'nullable|numeric|min:0',
+            'checks.*.max_loss' => 'nullable|numeric|between:0,100',
+            'checks.*.max_pct' => 'nullable|numeric|between:1,100',
+            'checks.*.capacity_mbps' => 'nullable|numeric|min:0.1',
             'username' => 'nullable|string|max:120',
             'password' => 'nullable|string|max:255',
             'enable_password' => 'nullable|string|max:255',
@@ -110,7 +171,7 @@ class DeviceController extends Controller
             'ppp_ignore.regex' => 'Use só os logins separados por vírgula (ex.: poplink).',
         ]);
         $d->fill([
-            'name' => $v['name'], 'type' => $v['type'], 'host' => $v['host'], 'port' => $v['type'] === 'ping' ? 0 : (int) $v['port'],
+            'name' => $v['name'], 'type' => $v['type'], 'host' => $v['host'], 'port' => (int) ($v['port'] ?? 0) ?: Device::PORTS[$v['type']],
             'username' => $v['username'] ?? null, 'active' => $r->boolean('active'),
         ]);
         // senha em branco = mantém a atual
@@ -121,9 +182,7 @@ class DeviceController extends Controller
             $d->enable_password = $v['enable_password'];
         }
         $d->options = match ($v['type']) {
-            'snmp' => array_filter(['interface' => trim((string) $v['interface']), 'capacity_mbps' => isset($v['capacity_mbps']) ? (float) $v['capacity_mbps'] : null,
-                'is_link' => $r->boolean('is_link')], fn ($x) => $x !== null && $x !== ''),
-            'ping' => ['is_link' => $r->boolean('is_link')],
+            'host' => [],
             default => $v['type'] === 'mikrotik'
             ? ['wan_interface' => $v['wan_interface'] ?: 'ether1', 'wan_capacity_mbps' => (float) ($v['wan_capacity_mbps'] ?? 1000),
                 'olt_interface' => $v['olt_interface'] ?? null,
@@ -133,5 +192,18 @@ class DeviceController extends Controller
                 'cmd_onu_info' => $v['cmd_onu_info'] ?? null, 'cmd_onu_optical' => $v['cmd_onu_optical'] ?? null,
                 'cmd_olt_optical' => $v['cmd_olt_optical'] ?? null], fn ($x) => $x !== null && $x !== ''),
         };
+
+        if ($v['type'] !== 'host') {
+            return null;
+        }
+        $rows = $v['checks'] ?? [];
+        $need = ['tcp' => ['port', 'a porta TCP'], 'snmp_port' => ['interface', 'o nome da interface'], 'snmp_oid' => ['oid', 'a OID']];
+        foreach ($rows as $i => $row) {
+            if (isset($need[$row['type']]) && blank($row[$need[$row['type']][0]] ?? null)) {
+                throw ValidationException::withMessages(["checks.{$i}.{$need[$row['type']][0]}" => 'Verificação '.($i + 1).': informe '.$need[$row['type']][1].'.']);
+            }
+        }
+
+        return $rows;
     }
 }

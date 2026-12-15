@@ -1,7 +1,9 @@
 @extends('admin.layout')
 @section('title', 'Equipamentos')
 @section('content')
-<h1>Equipamentos monitorados <span class="right"><a class="btn" href="{{ route('admin.devices.create') }}">+ Novo equipamento</a></span></h1>
+<h1>Equipamentos monitorados <span class="right">
+  <a class="btn sec" href="{{ route('admin.devices.create', ['tipo' => 'host']) }}">+ Novo host (ping, SNMP, TCP, HTTP)</a>
+  <a class="btn" href="{{ route('admin.devices.create') }}">+ Novo equipamento</a></span></h1>
 <p class="lead">Mudanças aqui valem no próximo ciclo de coleta, sem reiniciar nada. As senhas ficam criptografadas no banco.</p>
 
 <div class="panel">
@@ -13,12 +15,11 @@
         <td><b>{{ $d->name }}</b>
           @if ($d->type === 'mikrotik')<div class="muted" style="font-size:12px">link: {{ $d->opt('wan_interface') }} · {{ (float) $d->opt('wan_capacity_mbps') }} Mbps</div>
           @elseif ($d->type === 'hioso')<div class="muted" style="font-size:12px">PONs: {{ $d->opt('pons') ?: '1,2,3,4' }}</div>
-          @elseif ($d->type === 'snmp')<div class="muted" style="font-size:12px">porta: {{ $d->opt('interface') }}@if ($d->opt('is_link')) · link @endif</div>
-          @elseif ($d->opt('is_link'))<div class="muted" style="font-size:12px">link</div>@endif
+          @elseif ($d->type === 'host')<div class="muted" style="font-size:12px">{{ $d->checks->count() }} {{ $d->checks->count() === 1 ? 'verificação' : 'verificações' }}: {{ $d->checks->map(fn ($c) => $c->name)->implode(', ') ?: 'nenhuma' }}</div>@endif
         </td>
         <td>{{ $d->typeName() }}</td>
         <td class="num">{{ $d->host }}@if ($d->port):{{ $d->port }}@endif</td>
-        <td>{{ $d->username ?: '—' }}</td>
+        <td>{{ $d->type === 'host' ? '—' : ($d->username ?: '—') }}</td>
         <td>
           @if (! $d->active)<span class="st off">Desativado</span>
           @elseif ($d->last_error)<span class="st bad">Com erro</span>

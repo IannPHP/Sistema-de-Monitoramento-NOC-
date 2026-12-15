@@ -88,24 +88,65 @@ class NotificacaoTest extends TestCase
         $this->actingAs($admin)->post('/admin/notificacoes/teste')->assertSessionHasErrors('email');
     }
 
-    public function test_cadastra_porta_snmp_e_ping(): void
+    public function test_cadastra_host_com_verificacoes(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->get('/admin/equipamentos/novo?tipo=host')->assertOk()->assertSee('Verificações')->assertSee('Valor SNMP (OID)');
         $this->actingAs($admin)->post('/admin/equipamentos', [
-            'name' => 'Switch POP', 'type' => 'snmp', 'host' => '10.9.9.9', 'port' => 161, 'password' => 'comunidade',
-            'interface' => 'ether5', 'capacity_mbps' => 1000, 'is_link' => '1', 'active' => '1',
+            'name' => 'Switch POP', 'type' => 'host', 'host' => '10.9.9.9', 'port' => 161, 'password' => 'comunidade', 'active' => '1',
+            'checks' => [
+                ['type' => 'ping', 'name' => 'Ping', 'interval_s' => 30, 'category' => 'equipamento', 'active' => '1', 'max_ms' => 50],
+                ['type' => 'snmp_port', 'name' => 'Uplink', 'interval_s' => 30, 'category' => 'link', 'active' => '1', 'interface' => 'ether5'],
+                ['type' => 'tcp', 'name' => 'Winbox', 'interval_s' => 60, 'category' => 'porta', 'active' => '1', 'port' => 8291],
+            ],
         ])->assertRedirect('/admin/equipamentos');
-        $sw = Device::where('type', 'snmp')->first();
-        $this->assertSame(['host' => '10.9.9.9', 'port' => 161, 'community' => 'comunidade', 'interface' => 'ether5', 'capacity_mbps' => 1000.0, 'is_link' => true], $sw->snmpConfig());
+        $sw = Device::where('type', 'host')->first();
+        $this->assertSame(['host' => '10.9.9.9', 'port' => 161, 'community' => 'comunidade'], $sw->snmpConfig());
         $this->assertNotSame('comunidade', DB::table('noc_devices')->where('id', $sw->id)->value('password'));
+        $this->assertSame(['Ping', 'Uplink', 'Winbox'], $sw->checks->pluck('name')->all());
+        $this->assertSame(['interface' => 'ether5'], $sw->checks[1]->params);
+        $this->assertSame('link', $sw->checks[1]->category);
 
-        $this->actingAs($admin)->post('/admin/equipamentos', ['name' => 'Roteador POP', 'type' => 'ping', 'host' => '10.9.9.1', 'active' => '1'])
-            ->assertRedirect('/admin/equipamentos');
-        $this->assertSame(0, Device::where('type', 'ping')->first()->port);
-        $this->actingAs($admin)->post('/admin/equipamentos', ['name' => 'x', 'type' => 'snmp', 'host' => '10.9.9.9', 'port' => 161])
-            ->assertSessionHasErrors('interface');
+        // editar: remove o ping, muda o TCP, mantém os ids
+        $ids = $sw->checks->pluck('id')->all();
+        $this->actingAs($admin)->put("/admin/equipamentos/{$sw->id}", [
+            'name' => 'Switch POP', 'type' => 'host', 'host' => '10.9.9.9', 'port' => 161, 'active' => '1',
+            'checks' => [
+                ['id' => $ids[1], 'type' => 'snmp_port', 'name' => 'Uplink', 'interval_s' => 30, 'category' => 'link', 'active' => '1', 'interface' => 'ether5'],
+                ['id' => $ids[2], 'type' => 'tcp', 'name' => 'SSH', 'interval_s' => 60, 'category' => 'porta', 'active' => '1', 'port' => 22],
+            ],
+        ])->assertRedirect('/admin/equipamentos');
+        $sw->refresh();
+        $this->assertSame([$ids[1], $ids[2]], $sw->checks->pluck('id')->all());
+        $this->assertSame(['port' => 22], $sw->checks[1]->params);
+        $this->assertSame('comunidade', $sw->snmpConfig()['community']);   // em branco = mantém
+
+        // TCP sem porta é recusado
+        $this->actingAs($admin)->post('/admin/equipamentos', ['name' => 'x', 'type' => 'host', 'host' => '10.0.0.5', 'active' => '1',
+            'checks' => [['type' => 'tcp', 'name' => 'x']]])->assertSessionHasErrors('checks.0.port');
 
         $o = $this->actingAs($admin)->getJson('/api/overview')->assertOk()->json('others');
-        $this->assertSame(['Roteador POP', 'Switch POP'], array_column($o, 'name'));
+        $this->assertSame('Switch POP', $o[0]['name']);
+        $this->assertSame(['Uplink', 'SSH'], array_column($o[0]['checks'], 'name'));
+    }
+
+    public function test_verificacao_do_host_alarma_na_segunda_falha(): void
+    {
+        Mail::fake();
+        $this->mailOn();
+        Contact::create(['name' => 'Iann', 'email' => 'iann@teste.local', 'events' => ['link']]);
+        $srv = stream_socket_server('tcp://127.0.0.1:0');
+        $port = (int) substr(strrchr(stream_socket_get_name($srv, false), ':'), 1);
+        fclose($srv);   // porta fechada
+        $h = Device::create(['name' => 'Roteador POP', 'type' => 'host', 'host' => '127.0.0.1', 'port' => 161]);
+        \App\Models\Check::create(['device_id' => $h->id, 'type' => 'tcp', 'name' => 'BGP', 'interval_s' => 10, 'category' => 'link', 'params' => ['port' => $port]]);
+
+        $runner = new \App\Services\Noc\HostRunner($h, new Monitor);
+        $runner->tick(1000);
+        Mail::assertNothingSent();
+        $runner->tick(1005);   // antes do intervalo: não roda
+        $runner->tick(1010);
+        Mail::assertSent(AlarmeMail::class, fn ($m) => $m->category === 'link' && str_contains($m->text, 'BGP'));
+        $this->assertCount(1, $runner->alerts());
     }
 }

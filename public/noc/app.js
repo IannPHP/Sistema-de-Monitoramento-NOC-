@@ -198,20 +198,17 @@
     const box = $("others");
     box.hidden = !list || !list.length;
     if (box.hidden) return;
-    box.innerHTML = list.map((d) => {
-      const st = d.up == null ? (d.error ? "Sem resposta" : "Sem dados") : d.up ? (d.type === "ping" ? "Respondendo" : "No ar") : (d.type === "ping" ? "Sem resposta" : "Caiu");
-      const cls = d.up == null ? "unk" : d.up ? "ok" : "down";
-      let sub;
-      if (d.type === "snmp") {
-        const pct = d.capacity_bps && d.rx_bps != null ? ` · ${nf0.format(100 * Math.max(d.rx_bps, d.tx_bps || 0) / d.capacity_bps)}%` : "";
-        sub = `<span class="sw" style="display:inline-block;background:var(--down)"></span> entrada ${bps(d.rx_bps)} · <span class="sw" style="display:inline-block;background:var(--up)"></span> saída ${bps(d.tx_bps)}${pct}`;
-      } else {
-        sub = `ping ${d.ping_ms == null ? "—" : nf1.format(d.ping_ms) + " ms"}${d.loss_pct ? ` · perda ${nf0.format(d.loss_pct)}%` : ""}`;
-      }
-      const label = d.type === "snmp" ? `${esc(d.name)} · ${esc(d.interface || "")}` : esc(d.name);
-      return `<div class="tile"><div class="label">${label}${d.is_link ? " · link" : ""}</div>
-        <div><span class="status ${cls}">${st}</span></div><div class="sub">${sub}</div>
-        ${d.error ? `<div class="sub" style="color:#ff9c9d">${esc(d.error)}</div>` : ""}</div>`;
+    box.innerHTML = list.map((h) => {
+      const bad = h.checks.filter((c) => c.ok === false).length;
+      const st = h.up == null ? "Sem dados" : h.up ? "OK" : `${bad} com problema`;
+      const cls = h.up == null ? "unk" : h.up ? "ok" : "down";
+      const rows = h.checks.map((c) => {
+        const dot = c.ok == null ? "unk" : c.ok ? (c.limit ? "warn" : "ok") : "down";
+        return `<li class="${dot}" title="${esc(c.limit || "")}"><span class="d"></span><b>${esc(c.name)}</b><span class="v">${esc(c.limit || c.text)}</span></li>`;
+      }).join("");
+      return `<div class="tile host"><div class="label">${esc(h.name)} <span class="muted" style="text-transform:none;letter-spacing:0">${esc(h.host)}</span></div>
+        <div><span class="status ${cls}">${st}</span></div>
+        <ul class="checks">${rows || '<li class="unk"><span class="v">sem verificações</span></li>'}</ul></div>`;
     }).join("");
   }
 

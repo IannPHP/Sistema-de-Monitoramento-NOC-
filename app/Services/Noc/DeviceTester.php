@@ -16,42 +16,39 @@ class DeviceTester
     {
         return match ($d->type) {
             'hioso' => self::hioso($d),
-            'snmp' => self::snmp($d),
-            'ping' => self::ping($d),
+            'host' => self::host($d),
             default => self::mikrotik($d),
         };
     }
 
-    private static function snmp(Device $d): array
+    /** Roda todas as verificações do host uma vez. */
+    private static function host(Device $d): array
     {
-        $c = $d->snmpConfig();
-        $snmp = new Snmp($c['host'], $c['port'], $c['community']);
-        try {
-            $sys = $snmp->get([Snmp::SYS_NAME, Snmp::SYS_DESCR]);
-            $port = new SnmpPort($snmp, $c['interface']);
-            $list = $port->list();
-        } catch (Throwable $e) {
-            return ['ok' => false, 'message' => 'Falhou: '.$e->getMessage(), 'rows' => [], 'raw' => ''];
+        $checks = $d->checks()->get();
+        if ($checks->isEmpty()) {
+            return ['ok' => false, 'message' => 'Este host ainda não tem verificações. Adicione pelo menos uma (ex.: Ping).', 'rows' => [], 'raw' => ''];
         }
-        $rows = [['Equipamento', (string) ($sys[Snmp::SYS_NAME] ?? '—')], ['Descrição', mb_substr((string) ($sys[Snmp::SYS_DESCR] ?? '—'), 0, 120)]];
-        $table = ['title' => 'Portas do equipamento', 'head' => ['Número', 'Nome'], 'rows' => array_map(fn ($p) => [(string) $p['index'], $p['name']], $list)];
-        try {
-            $r = $port->poll();
-            $rows[] = ['Porta '.$c['interface'], ($r['up'] ? 'no ar' : 'CAÍDA').($r['speed_mbps'] ? ' · '.$r['speed_mbps'].' Mbps' : '')];
-
-            return ['ok' => true, 'message' => "SNMP respondendo. Porta {$c['interface']} encontrada.", 'rows' => $rows, 'table' => $table, 'raw' => ''];
-        } catch (Throwable $e) {
-            return ['ok' => false, 'message' => 'O SNMP respondeu, mas: '.$e->getMessage(), 'rows' => $rows, 'table' => $table, 'raw' => ''];
+        $exec = new CheckRunner;
+        $rows = [];
+        $okAll = true;
+        foreach ($checks as $c) {
+            $r = $exec->run($c, $d);
+            $okAll = $okAll && $r['ok'];
+            $rows[] = [$c->name.' · '.$c->typeName(), ($r['ok'] ? 'OK · ' : 'FALHOU · ').($r['error'] ?? $r['text']).($r['limit'] ? ' · LIMITE: '.$r['limit'] : '')];
         }
-    }
+        $out = ['ok' => $okAll, 'message' => $okAll ? 'Todas as verificações responderam.' : 'Alguma verificação falhou (veja abaixo).', 'rows' => $rows, 'raw' => ''];
+        // com SNMP: mostra as interfaces do equipamento, para achar o nome certo
+        if ($checks->contains(fn ($c) => str_starts_with($c->type, 'snmp'))) {
+            try {
+                $s = $d->snmpConfig();
+                $list = (new SnmpPort(new Snmp($s['host'], $s['port'], $s['community']), ''))->list();
+                $out['table'] = ['title' => 'Interfaces do equipamento (SNMP)', 'head' => ['Número', 'Nome'],
+                    'rows' => array_map(fn ($p) => [(string) $p['index'], $p['name']], $list)];
+            } catch (Throwable) {
+            }
+        }
 
-    private static function ping(Device $d): array
-    {
-        $p = HiosoOlt::ping($d->host);
-        $ok = $p['loss'] < 100;
-
-        return ['ok' => $ok, 'message' => $ok ? 'Respondendo ao ping.' : 'Sem resposta ao ping.',
-            'rows' => [['Latência', $p['ms'] !== null ? round($p['ms'], 1).' ms' : '—'], ['Perda', $p['loss'].'%']], 'raw' => ''];
+        return $out;
     }
 
     private static function mikrotik(Device $d): array

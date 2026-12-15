@@ -47,7 +47,7 @@ class NocApiController extends Controller
         $rbDev = $this->device($r, 'mikrotik');
         $oltDev = $this->device($r, 'hioso');
         [, $alerts] = Store::getState('alerts');
-        $others = Device::whereIn('type', ['snmp', 'ping'])->where('active', true)->orderBy('name')->get();
+        $others = Device::where('type', 'host')->where('active', true)->with('checks')->orderBy('name')->get();
         $ids = array_merge([$rbDev?->id, $oltDev?->id], $others->pluck('id')->all());
         $alerts = array_values(array_filter($alerts ?: [], fn ($a) => in_array($a['device_id'] ?? null, $ids)));
 
@@ -115,21 +115,29 @@ class NocApiController extends Controller
         return $out;
     }
 
-    /** Situação de uma porta SNMP ou de um equipamento só com ping. */
+    /** Situação de um host e de cada verificação dele. */
     private function other(Device $d, int $now, int $poll): array
     {
-        [$ts, $st] = Store::getState($d->key($d->type === 'snmp' ? 'port' : 'ping'));
-        [, $erro] = Store::getState($d->key('erro'));
-        $stale = ! $ts || $now - $ts > max($poll * 4, 90);
+        [, $state] = Store::getState($d->key('checks'));
+        $checks = [];
+        foreach ($d->checks->where('active', true) as $c) {
+            $st = $state[$c->id] ?? null;
+            $stale = ! $st || $now - $st['ts'] > max($c->interval_s * 3, $poll * 4);
+            $checks[] = [
+                'id' => $c->id, 'name' => $c->name, 'type' => $c->type, 'category' => $c->category,
+                // ok: true/false; null = ainda sem leitura recente
+                'ok' => $stale ? null : (bool) $st['ok'],
+                'text' => $stale ? ($st ? 'sem leitura recente' : 'aguardando a primeira leitura') : ($st['ok'] ? $st['text'] : ($st['error'] ?? $st['text'])),
+                'limit' => $stale ? null : ($st['limit'] ?? null),
+            ];
+        }
+        $known = array_filter(array_column($checks, 'ok'), fn ($x) => $x !== null);
 
         return [
             'id' => $d->id, 'name' => $d->name, 'type' => $d->type, 'host' => $d->host,
-            'interface' => $d->opt('interface'), 'is_link' => (bool) $d->opt('is_link', false),
-            'up' => $stale || $erro ? null : (bool) ($st['up'] ?? false),
-            'error' => $erro,
-            'rx_bps' => $stale ? null : ($st['rx_bps'] ?? null), 'tx_bps' => $stale ? null : ($st['tx_bps'] ?? null),
-            'capacity_bps' => $st['capacity_bps'] ?? null,
-            'ping_ms' => $stale ? null : ($st['ms'] ?? null), 'loss_pct' => $st['loss_pct'] ?? null,
+            // host no ar se todas as verificações com leitura passaram
+            'up' => $known ? ! in_array(false, $known, true) : null,
+            'checks' => $checks,
         ];
     }
 

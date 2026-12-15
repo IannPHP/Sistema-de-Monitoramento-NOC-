@@ -20,12 +20,16 @@ class Device extends Model
     public const TYPES = [
         'mikrotik' => 'MikroTik (RB) · SSH',
         'hioso' => 'OLT Hioso · Telnet',
-        'snmp' => 'Porta de equipamento · SNMP',
-        'ping' => 'Equipamento · só ping',
+        'host' => 'Host · ping, SNMP, TCP, HTTP (estilo Zabbix)',
     ];
 
     /** Porta padrão de cada tipo. */
-    public const PORTS = ['mikrotik' => 22, 'hioso' => 23, 'snmp' => 161, 'ping' => 0];
+    public const PORTS = ['mikrotik' => 22, 'hioso' => 23, 'host' => 161];
+
+    public function checks()
+    {
+        return $this->hasMany(Check::class)->orderBy('position')->orderBy('id');
+    }
 
     protected function casts(): array
     {
@@ -68,16 +72,10 @@ class Device extends Model
         ];
     }
 
-    /** Porta de outro equipamento (switch, roteador do POP...) lida por SNMP v2c. */
+    /** SNMP v2c do host (usado pelas verificações SNMP). A community fica criptografada como senha. */
     public function snmpConfig(): array
     {
-        return [
-            'host' => $this->host, 'port' => $this->port ?: 161,
-            'community' => $this->password ?: 'public',   // a community fica criptografada como senha
-            'interface' => (string) $this->opt('interface', ''),
-            'capacity_mbps' => (float) $this->opt('capacity_mbps', 0) ?: null,
-            'is_link' => (bool) $this->opt('is_link', false),   // queda desta porta = queda de link
-        ];
+        return ['host' => $this->host, 'port' => $this->port ?: 161, 'community' => $this->password ?: 'public'];
     }
 
     /** Configuração no formato que o coletor Hioso espera. */

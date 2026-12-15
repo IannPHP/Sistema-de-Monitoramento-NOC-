@@ -35,14 +35,14 @@
       <div class="field"><label for="host">Endereço (IP ou host)</label>
         <input id="host" name="host" required value="{{ old('host', $device->host) }}" placeholder="Ex.: 192.168.88.1">
       </div>
-      <div class="field" data-type="mikrotik hioso snmp"><label for="port">Porta</label>
+      <div class="field" data-type="mikrotik hioso host"><label for="port" id="portLabel">Porta</label>
         <input id="port" name="port" type="number" min="1" max="65535" value="{{ old('port', $device->port) }}">
         <small id="portHint"></small>
       </div>
       <div class="field" data-type="mikrotik hioso"><label for="username">Usuário</label>
         <input id="username" name="username" value="{{ old('username', $device->username) }}" autocomplete="off">
       </div>
-      <div class="field" data-type="mikrotik hioso snmp"><label for="password" id="passLabel">Senha</label>
+      <div class="field" data-type="mikrotik hioso host"><label for="password" id="passLabel">Senha</label>
         <input id="password" name="password" type="password" autocomplete="new-password"
           placeholder="{{ $device->exists ? 'Deixe em branco para manter a atual' : '' }}">
       </div>
@@ -74,23 +74,21 @@
     </div>
   </section>
 
-  <section class="fs" data-type="snmp">
-    <h2>Porta monitorada <span class="hint">o SNMP precisa estar ligado no equipamento (v2c, só leitura)</span></h2>
-    <div class="row">
-      <div class="field"><label for="interface">Nome da porta</label>
-        <input id="interface" name="interface" value="{{ $o('interface') }}" placeholder="Ex.: ether5, sfp-sfpplus1, GigabitEthernet0/1">
-        <small>Nome exato no equipamento, ou o número (ifIndex). Use "Testar" para ver a lista de portas.</small>
-      </div>
-      <div class="field"><label for="capacity_mbps">Capacidade (Mbps) <span class="hint">opcional</span></label>
-        <input id="capacity_mbps" name="capacity_mbps" type="number" min="1" step="any" value="{{ $o('capacity_mbps') }}" placeholder="Em branco = velocidade da porta">
-      </div>
+  <section class="fs" data-type="host">
+    <h2>Verificações <span class="hint">o que o sistema confere neste host, cada uma no seu intervalo</span></h2>
+    <div id="checks">
+      @foreach (old('checks', $device->checks->map(fn ($c) => ['id' => $c->id, 'type' => $c->type, 'name' => $c->name, 'interval_s' => $c->interval_s, 'category' => $c->category, 'active' => $c->active] + ($c->params ?? []))->all()) as $i => $c)
+        @include('admin.devices.check', ['i' => $i, 'c' => $c])
+      @endforeach
     </div>
-  </section>
-
-  <section class="fs" data-type="snmp ping">
-    <h2>Alarme</h2>
-    <label class="check"><input type="checkbox" name="is_link" value="1" @checked(old('is_link', $device->opt('is_link', false)))> Este equipamento é um link: avisar a queda como "Queda de link"</label>
-    <small class="muted" style="display:block;margin-top:6px">Desmarcado, a queda é avisada como "Porta de equipamento caiu" ou "Equipamento sem resposta".</small>
+    <div class="add-check">
+      <span class="muted">Adicionar:</span>
+      @foreach (\App\Models\Check::TYPES as $k => [$label])
+        <button class="btn sec sm" type="button" data-add="{{ $k }}">+ {{ $label }}</button>
+      @endforeach
+    </div>
+    <template id="checkTpl">@include('admin.devices.check', ['i' => '__I__', 'c' => []])</template>
+    <small class="muted" style="display:block;margin-top:10px">Uma verificação só gera alarme depois de falhar 2 vezes seguidas. O campo "Avisar como" define quem recebe o alarme em Notificações; use "Queda de link" para o que for link.</small>
   </section>
 
   <section class="fs" data-type="hioso">
@@ -137,18 +135,40 @@
 <script>
 {
   const type = document.getElementById("type"), port = document.getElementById("port");
-  const defaults = { mikrotik: 22, hioso: 23, snmp: 161, ping: "" };
-  const hints = { mikrotik: "Porta do SSH na RB (padrão 22)", hioso: "Porta do Telnet na OLT (padrão 23)", snmp: "Porta do SNMP (padrão 161)", ping: "" };
+  const defaults = { mikrotik: 22, hioso: 23, host: 161 };
+  const hints = { mikrotik: "Porta do SSH na RB (padrão 22)", hioso: "Porta do Telnet na OLT (padrão 23)", host: "Só para as verificações SNMP (padrão 161)" };
   let touched = port.value !== "" && Number(port.value) !== defaults[type.value];
   port.addEventListener("input", () => (touched = true));
   function sync() {
     document.querySelectorAll("[data-type]").forEach((el) => (el.style.display = el.dataset.type.split(" ").includes(type.value) ? "" : "none"));
     if (!touched || port.value === "") port.value = defaults[type.value];
     document.getElementById("portHint").textContent = hints[type.value];
-    document.getElementById("passLabel").textContent = type.value === "snmp" ? "Community SNMP" : "Senha";
+    document.getElementById("passLabel").textContent = type.value === "host" ? "Community SNMP (opcional)" : "Senha";
+    document.getElementById("portLabel").textContent = type.value === "host" ? "Porta SNMP" : "Porta";
   }
   type.addEventListener("change", sync);
   sync();
+
+  // verificações do host
+  const box = document.getElementById("checks"), tpl = document.getElementById("checkTpl").innerHTML;
+  let n = box.children.length + 1000;
+  function wire(row) {
+    const t = row.querySelector("[data-ctype]");
+    const show = () => row.querySelectorAll("[data-for]").forEach((f) => (f.style.display = f.dataset.for.split(" ").includes(t.value) ? "" : "none"));
+    t.addEventListener("change", show); show();
+    row.querySelector("[data-remove]").addEventListener("click", () => row.remove());
+  }
+  box.querySelectorAll(".check-row").forEach(wire);
+  document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = tpl.replaceAll("__I__", String(n++)).trim();
+    const row = tmp.firstElementChild;
+    const t = row.querySelector("[data-ctype]");
+    t.value = b.dataset.add;
+    row.querySelector("[data-interval]").value = row.querySelector(`option[value="${b.dataset.add}"]`).dataset.interval;
+    row.querySelector("[data-cname]").value = b.textContent.replace("+ ", "").split(" (")[0];
+    box.appendChild(row); wire(row);
+  }));
 }
 </script>
 @endpush

@@ -94,13 +94,23 @@ Tipos de equipamento:
 |---|---|---|
 | MikroTik (RB) | SSH | link, PPPoE, CPU, consumo por cliente |
 | OLT Hioso | Telnet + ping | ONUs, sinal, PONs |
-| Porta de equipamento | SNMP v2c (porta 161) | uma porta de qualquer equipamento (switch, outra RB, roteador do POP): no ar ou caída e tráfego |
-| Equipamento só ping | ping | saber se responde, latência e perda |
+| Host (estilo Zabbix) | várias verificações | qualquer equipamento do POP: switch, roteador, servidor, outra RB |
 
-Na **Porta de equipamento**, a senha é a *community* SNMP e o nome da porta é o nome no equipamento
-(ex.: `ether5`, `sfp-sfpplus1`, `GigabitEthernet0/1`) ou o número dela. O botão **Testar** lista as portas.
-O SNMP precisa estar ligado no equipamento; na MikroTik: `/snmp set enabled=yes` e uma community só leitura
-liberada para o IP de onde o painel roda. Marque **"Este equipamento é um link"** para a queda ser avisada como queda de link.
+O **Host** (botão "+ Novo host") funciona como no Zabbix: você cadastra o IP e adiciona as **verificações** que quiser,
+cada uma com nome, intervalo e o tipo de aviso ("Avisar como"):
+
+| Verificação | O que confere | Limite opcional |
+|---|---|---|
+| Ping (ICMP) | se responde, latência e perda | ms, % de perda |
+| Porta TCP aberta | se a porta aceita conexão (ex.: 22, 80, 8291, 179) | ms |
+| Site / HTTP | se o site responde 2xx/3xx e, se quiser, se tem um texto | ms |
+| Interface por SNMP | interface no ar ou caída, tráfego de entrada e saída | % de uso |
+| Valor SNMP (OID) | qualquer valor do equipamento: temperatura, voltagem, CPU... (com unidade e multiplicador) | mínimo e máximo |
+
+Para as verificações SNMP, informe a *community* (fica criptografada) e a porta SNMP do host. O SNMP precisa estar ligado
+no equipamento; na MikroTik: `/snmp set enabled=yes` e uma community só leitura liberada para o IP do painel.
+O botão **Testar** roda todas as verificações uma vez e lista as interfaces do equipamento.
+Uma verificação só gera alarme depois de falhar 2 vezes seguidas; passar do limite gera um aviso de atenção.
 
 **Notificações**: veja a seção 5.
 
@@ -149,7 +159,7 @@ o que cada uma recebe: queda de link, queda em massa de PPPoE, porta caída, equ
 outros alertas. Chega um e-mail quando a ocorrência começa e outro quando volta ao normal, com as logos da
 CODEXBOX e do cliente. O botão **Testar** manda um e-mail de teste.
 
-- **Queda de link**: a porta do link da RB caiu, ou a RB parou de responder (de fora, é assim que uma queda de link aparece). Só avisa depois de 2 coletas seguidas sem resposta.
+- **Queda de link**: a porta do link da RB caiu, a RB parou de responder (de fora, é assim que uma queda de link aparece) ou falhou uma verificação de host marcada como "Queda de link". Só avisa depois de 2 coletas seguidas sem resposta.
 - **Queda em massa de PPPoE**: as sessões caíram `ALERT_PPPOE_DROP_PCT`% ou mais de uma coleta para a outra. O aviso de "normalizado" vem quando voltam 80% das sessões.
 
 Para o envio funcionar, preencha no `.env` (exemplo com Gmail) e rode `docker compose up -d`:

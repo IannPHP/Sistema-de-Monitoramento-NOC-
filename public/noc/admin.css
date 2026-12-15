@@ -58,3 +58,9 @@ details summary { cursor: pointer; color: var(--muted); font-weight: 600; margin
 .checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 18px; }
 .checks .check { font-weight: 500; }
 .flash code { font-size: 12px; }
+.check-row { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; background: rgba(255,255,255,.015); }
+.check-row .row { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 8px; }
+.check-row .field.wide { grid-column: span 2; }
+.check-foot { display: flex; justify-content: space-between; align-items: center; }
+.check-err { color: #ff9c9d; font-size: 12px; margin-bottom: 6px; }
+.add-check { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }

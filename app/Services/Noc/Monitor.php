@@ -77,8 +77,7 @@ class Monitor
                 $runner = match ($d->type) {
                     'mikrotik' => new MikrotikRunner($d, $this),
                     'hioso' => new HiosoRunner($d, $this),
-                    'snmp' => new SnmpRunner($d, $this),
-                    'ping' => new PingRunner($d, $this),
+                    'host' => new HostRunner($d, $this),
                     default => null,
                 };
                 if (! $runner) {

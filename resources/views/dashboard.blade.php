@@ -24,6 +24,7 @@
     <button data-r="7d">7 dias</button><button data-r="30d">30 dias</button>
   </div>
   <div class="live"><span class="dot" id="dot"></span><span id="updated">conectando…</span></div>
+  <a class="btn-ghost" href="{{ route('reports') }}">Relatórios</a>
   @if (auth()->user()->canManageDevices())<a class="btn-ghost" href="{{ route('admin.devices.index') }}">Administração</a>@endif
   <form method="post" action="{{ route('logout') }}" style="margin:0">@csrf<button class="btn-ghost" type="submit" title="{{ auth()->user()->email }}">Sair</button></form>
 </header>

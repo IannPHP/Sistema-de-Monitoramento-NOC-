@@ -9,6 +9,7 @@ Laravel 13 (PHP 8.4) + JS puro com uPlot, SQLite, Docker (FrankenPHP). Textos da
   - RB MikroTik por SSH: `MikrotikRunner` + `MikrotikSsh.php` (script RouterOS que imprime linhas `RES|`, `IF|`, `PPP|`, `LINK|`).
   - OLT Hioso por Telnet: `HiosoRunner` + `HiosoOlt.php` + `Telnet.php`. Comandos por equipamento (padrões em `OLT_CMD_*`).
 - Métricas em `noc_samples` (ts, key, value) com chave prefixada por equipamento (`d<id>.wan.rx_bps`), eventos em `noc_events`, estado em `noc_state` (`Store.php`).
+- Relatórios (`/relatorios`, `ReportController` + `Report.php` + `reports/index.blade.php` + `public/noc/report.css`): consumo diário do link e de cada cliente PPPoE em `noc_usage` (somado pelo `MikrotikRunner` a cada coleta). Imprime em A4 e exporta CSV.
 - Permissões: `users.role` = admin | tecnico | visualizador (middleware `papel`).
 - API JSON em `NocApiController` (rotas em `routes/web.php`, protegidas por login).
 - Painel: `resources/views/dashboard.blade.php` + `public/noc/app.js` + `public/noc/style.css`.

@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\NocApiController;
+use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/login', [AuthController::class, 'show'])->name('login')->middleware('guest');
@@ -12,6 +13,8 @@ Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 Route::middleware(['auth', 'papel:admin,tecnico,visualizador'])->group(function () {
     Route::view('/', 'dashboard')->name('dashboard');
+    Route::get('relatorios', [ReportController::class, 'index'])->name('reports');
+    Route::get('relatorios/{tipo}.csv', [ReportController::class, 'csv'])->name('reports.csv');
 
     Route::prefix('api')->controller(NocApiController::class)->group(function () {
         Route::get('devices', 'devices');

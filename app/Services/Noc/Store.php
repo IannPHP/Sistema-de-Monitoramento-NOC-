@@ -96,6 +96,12 @@ class Store
         return $out;
     }
 
+    /** Dia (AAAA-MM-DD) no fuso do painel. */
+    public static function localDay(int $ts): string
+    {
+        return (new \DateTime('@'.$ts))->setTimezone(new DateTimeZone(config('noc.timezone')))->format('Y-m-d');
+    }
+
     public static function tzOffset(): int
     {
         return (new DateTimeZone(config('noc.timezone')))->getOffset(new \DateTime('now'));
@@ -118,6 +124,33 @@ class Store
         }
 
         return $out;
+    }
+
+    /**
+     * Soma consumo do dia na tabela noc_usage.
+     *
+     * @param  array<int, array{kind: string, name: string, down: int, up: int, seconds?: int}>  $rows
+     */
+    public static function addUsage(int $deviceId, string $day, array $rows): void
+    {
+        $data = [];
+        foreach ($rows as $r) {
+            $down = max(0, (int) ($r['down'] ?? 0));
+            $up = max(0, (int) ($r['up'] ?? 0));
+            $sec = max(0, (int) ($r['seconds'] ?? 0));
+            if ($down + $up + $sec === 0) {
+                continue;
+            }
+            $data[] = ['device_id' => $deviceId, 'day' => $day, 'kind' => $r['kind'],
+                'name' => mb_substr($r['name'], 0, 120), 'down' => $down, 'up' => $up, 'seconds' => $sec];
+        }
+        foreach (array_chunk($data, 200) as $chunk) {
+            DB::table('noc_usage')->upsert($chunk, ['device_id', 'day', 'kind', 'name'], [
+                'down' => DB::raw('noc_usage.down + excluded.down'),
+                'up' => DB::raw('noc_usage.up + excluded.up'),
+                'seconds' => DB::raw('noc_usage.seconds + excluded.seconds'),
+            ]);
+        }
     }
 
     public static function events(int $limit = 80): array

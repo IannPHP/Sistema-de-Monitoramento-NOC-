@@ -64,6 +64,7 @@ class DeviceController extends Controller
         $name = $device->name;
         DB::table('noc_samples')->where('key', 'like', $device->key().'%')->delete();
         DB::table('noc_state')->where('name', 'like', $device->key().'%')->delete();
+        DB::table('noc_usage')->where('device_id', $device->id)->delete();
         $device->delete();
         Store::addEvent('info', 'Administração', "{$r->user()->name} removeu o equipamento {$name}");
 

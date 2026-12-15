@@ -107,14 +107,30 @@ Pelo terminal também dá para testar: `docker compose exec app php artisan noc:
 
 O PC ou servidor onde o Docker roda precisa alcançar os equipamentos (mesma rede, VPN ou IP liberado no firewall).
 
-## 4. Segurança
+## 4. Relatórios de consumo
+
+Botão **Relatórios** no topo do painel (todos os perfis veem). Escolha a RB e o período
+(hoje, ontem, 7 dias, 30 dias, este mês, mês passado ou datas livres) e clique em **Gerar**.
+
+- **Resumo:** consumo total do link (download e upload), média, pico de download e clientes PPPoE.
+- **Consumo diário do link:** gráfico e tabela por dia.
+- **Consumo por cliente:** cada login PPPoE do maior para o menor consumo, com % do total, dias com uso e tempo online.
+- **Imprimir / PDF:** sai em A4 com as logos da CODEXBOX e da DW Telecom (no Chrome, destino "Salvar como PDF").
+- **Planilha do link / dos clientes:** CSV que abre direto no Excel.
+
+O consumo é somado por dia na tabela `noc_usage` a cada coleta: o link pela interface do link da RB,
+e cada cliente pela interface `<pppoe-usuário>` que a RB cria na conexão. Ele começa a contar a partir
+desta versão; o que aconteceu antes não entra. Períodos em que o coletor ficou parado aparecem em
+"Tempo monitorado".
+
+## 5. Segurança
 
 - As senhas dos equipamentos ficam criptografadas no banco com a `APP_KEY`. O `.env` **não vai para o GitHub** (está no `.gitignore`).
 - A coleta só lê. O usuário da RB não tem permissão de escrita.
 - Telnet não é criptografado: deixe o painel na mesma rede da OLT ou use VPN (WireGuard) entre o servidor e o provedor.
 - Não exponha a porta SSH da RB para a internet inteira: libere só o IP do servidor (`address=` no usuário e no firewall).
 
-## 5. Colocar no ar (depois)
+## 6. Colocar no ar (depois)
 
 Num servidor com Docker, com um domínio apontado para ele, mude no `.env`:
 

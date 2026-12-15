@@ -46,6 +46,7 @@ class MikrotikRunner extends Runner
         $this->flag('wan_full', $pct >= $lim, 'aviso', "Link acima de {$lim}% da capacidade", 'Consumo do link normalizado');
 
         $this->sessions($r['sessions'], $now);
+        $this->usage($r, $now);
         Store::setState($this->key('rb'), $info, $now);
         $this->write($now, $samples);
     }
@@ -84,5 +85,23 @@ class MikrotikRunner extends Runner
         }
         Store::setState($this->key('sessions'), $sessions, $now);
         Store::setState($this->key('usage_today'), $this->usage, $now);
+    }
+
+    /** Soma o consumo do link e de cada cliente no dia, para os relatórios. */
+    private function usage(array $r, int $now): void
+    {
+        $dt = (float) ($r['dt'] ?? 0);
+        $dt = $dt > 0 && $dt <= 300 ? (int) round($dt) : 0;   // sem somar buracos longos de coleta
+        $rows = [[
+            'kind' => 'link', 'name' => $this->device->mikrotikConfig()['wan_interface'],
+            // visto da RB: o que entra pela porta do link é o download
+            'down' => $r['samples']['wan.rx_bytes'] ?? 0, 'up' => $r['samples']['wan.tx_bytes'] ?? 0,
+            'seconds' => $r['samples']['wan.rx_bytes'] !== null ? $dt : 0,
+        ]];
+        foreach ($r['sessions'] as $s) {
+            $rows[] = ['kind' => 'cliente', 'name' => $s['user'], 'down' => $s['down_bytes'] ?? 0, 'up' => $s['up_bytes'] ?? 0,
+                'seconds' => $s['down_bytes'] !== null ? $dt : 0];
+        }
+        Store::addUsage($this->device->id, Store::localDay($now), $rows);
     }
 }

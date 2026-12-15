@@ -197,6 +197,6 @@ class MikrotikSsh
             'link_rate' => $d['link']['rate'] ?? null, 'link_status' => $d['link']['status'] ?? null,
         ];
 
-        return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions];
+        return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions, 'dt' => $dt];
     }
 }

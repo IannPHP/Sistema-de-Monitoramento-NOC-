@@ -15,6 +15,7 @@
   <div class="title"><b>Administração</b><span>{{ config('noc.client_name') }}</span></div>
   <nav class="adm-nav">
     <a href="{{ route('dashboard') }}">Painel</a>
+    <a href="{{ route('reports') }}">Relatórios</a>
     <a href="{{ route('admin.devices.index') }}" @class(['on' => request()->routeIs('admin.devices.*')])>Equipamentos</a>
     @if (auth()->user()->isAdmin())
       <a href="{{ route('admin.users.index') }}" @class(['on' => request()->routeIs('admin.users.*')])>Usuários</a>

@@ -20,7 +20,7 @@ class AuthController extends Controller
         if (RateLimiter::tooManyAttempts($key, 6)) {
             return back()->withErrors(['email' => 'Muitas tentativas. Aguarde '.RateLimiter::availableIn($key).'s.'])->onlyInput('email');
         }
-        if (! Auth::attempt(['email' => strtolower($data['email']), 'password' => $data['password']], true)) {
+        if (! Auth::attempt(['email' => strtolower($data['email']), 'password' => $data['password'], 'active' => true], true)) {
             RateLimiter::hit($key, 600);
 
             return back()->withErrors(['email' => 'E-mail ou senha incorretos.'])->onlyInput('email');

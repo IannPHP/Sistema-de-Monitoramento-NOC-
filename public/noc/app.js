@@ -1,5 +1,5 @@
 /* Painel NOC · CODEXBOX — front-end (JS puro + uPlot) */
-(function () {
+(async function () {
   "use strict";
 
   const css = getComputedStyle(document.documentElement);
@@ -56,6 +56,8 @@
 
   // ---------------------------------------------------------------- estado
   let range = localStorage.getItem("noc.range") || "24h";
+  const sel = { rb: localStorage.getItem("noc.rb") || "", olt: localStorage.getItem("noc.olt") || "" };
+  const q = (path) => path + (path.includes("?") ? "&" : "?") + `rb=${encodeURIComponent(sel.rb)}&olt=${encodeURIComponent(sel.olt)}`;
   let weakDbm = -27;
   const charts = {};
 
@@ -170,7 +172,7 @@
     const groups = { wan: "c-wan", pppoe: "c-pppoe", olt: "c-olt", onu: "c-onu", ping: "c-ping", rb: "c-rb" };
     await Promise.all(Object.entries(groups).map(async ([g, el]) => {
       try {
-        const r = await API.get(`series?group=${g}&range=${range}`);
+        const r = await API.get(q(`series?group=${g}&range=${range}`));
         charts[el].setData([r.ts].concat(r.series));
       } catch (e) { console.warn("série", g, e); }
     }));
@@ -178,7 +180,7 @@
 
   async function loadUsage() {
     try {
-      const rows = await API.get("usage?days=30");
+      const rows = await API.get(q("usage?days=30"));
       const ts = rows.map((r) => Date.parse(r.day + "T12:00:00") / 1000);
       charts["c-usage"].setData([ts, rows.map((r) => r.rx_bytes), rows.map((r) => r.tx_bytes)]);
       const month = new Date().toISOString().slice(0, 7);
@@ -194,19 +196,19 @@
 
   async function loadOverview() {
     let o;
-    try { o = await API.get("overview"); } catch (e) {
+    try { o = await API.get(q("overview")); } catch (e) {
       $("dot").classList.add("stale");
       $("updated").textContent = "sem conexão com o servidor";
       return;
     }
     document.title = `Painel NOC · ${o.client}`;
     $("client").textContent = o.client;
-    $("demo").classList.toggle("show", !!o.demo);
+    $("setup").classList.toggle("show", !o.rb_device && !o.olt_device);
     weakDbm = o.olt?.weak_dbm ?? weakDbm;
     $("weaklimit").textContent = weakDbm;
 
     const w = o.wan || {};
-    $("wanif").textContent = w.interface; $("wanif2").textContent = w.interface;
+    $("wanif").textContent = w.interface || ""; $("wanif2").textContent = w.interface || "";
     setStatus($("wanstatus"), w.up, w.up == null ? "Sem dados" : w.up ? "No ar" : "Caído");
     $("wanlink").textContent = [w.link_rate && `Negociado em ${w.link_rate}`, w.capacity_bps && `Contratado ${bps(w.capacity_bps)}`].filter(Boolean).join(" · ") || "—";
     $("rx").innerHTML = bps(w.rx_bps, true);
@@ -243,8 +245,10 @@
         <td class="r num"><span class="sig ${sigClass(p.avg_rx, weakDbm)}">${p.avg_rx == null ? "—" : nf1.format(p.avg_rx)}</span></td>
         <td class="r num"><span class="sig ${sigClass(p.worst_rx, weakDbm)}">${p.worst_rx == null ? "—" : nf1.format(p.worst_rx)}</span></td></tr>`).join("");
     } else {
+      $("oltlabel").textContent = "OLT";
+      $("pons").innerHTML = "";
       setStatus($("oltstatus"), null, "Não configurada");
-      $("oltsub").textContent = "Preencha OLT_HOST no .env";
+      $("oltsub").textContent = "Cadastre a OLT em Administração";
       $("oltkv").innerHTML = "<dt>Status</dt><dd>Aguardando configuração</dd>";
     }
     $("oltsrc").textContent = o.olt_traffic?.source ? "medido na porta da RB ligada à OLT" : "";
@@ -254,6 +258,8 @@
       $("cpu").innerHTML = rb.cpu == null ? "—" : `${nf0.format(rb.cpu)}<small>%</small>`;
       $("rbsub").textContent = `Mem. ${rb.mem_pct == null ? "—" : nf0.format(rb.mem_pct) + "%"} · ligada há ${dur(rb.uptime_s)}`;
       $("rbname").textContent = [rb.identity, rb.board, rb.version && "RouterOS " + rb.version].filter(Boolean).join(" · ");
+    } else {
+      $("cpu").textContent = "—"; $("rbsub").textContent = o.rb_device ? "aguardando a primeira leitura" : "nenhuma RB cadastrada"; $("rbname").textContent = "";
     }
 
     const al = (o.alerts || []);
@@ -303,7 +309,7 @@
   }
 
   async function loadSessions() {
-    try { sessions = (await API.get("pppoe")).sessions || []; renderSessions(); } catch (e) { console.warn("pppoe", e); }
+    try { sessions = (await API.get(q("pppoe"))).sessions || []; renderSessions(); } catch (e) { console.warn("pppoe", e); }
   }
 
   // ---- ONUs
@@ -320,7 +326,7 @@
       `<tr><td colspan="5" class="empty">Sem dados da OLT ainda</td></tr>`;
   }
   async function loadOnus() {
-    try { onus = await API.get("onus"); renderOnus(); } catch (e) { console.warn("onus", e); }
+    try { onus = await API.get(q("onus")); renderOnus(); } catch (e) { console.warn("onus", e); }
   }
 
   // ---- eventos
@@ -334,9 +340,27 @@
     } catch (e) { console.warn("eventos", e); }
   }
 
+  // ---- seleção de equipamento (só aparece quando há mais de um do mesmo tipo)
+  async function loadDevices() {
+    let list = [];
+    try { list = await API.get("devices"); } catch (e) { return; }
+    for (const [key, type, label] of [["rb", "mikrotik", "RB"], ["olt", "hioso", "OLT"]]) {
+      const el = $(key === "rb" ? "selRb" : "selOlt");
+      const items = list.filter((d) => d.type === type);
+      el.hidden = items.length < 2;
+      el.innerHTML = items.map((d) => `<option value="${d.id}">${esc(label + ": " + d.name)}</option>`).join("");
+      if (!items.some((d) => String(d.id) === sel[key])) sel[key] = items[0] ? String(items[0].id) : "";
+      el.value = sel[key];
+      el.onchange = () => { sel[key] = el.value; localStorage.setItem("noc." + key, el.value); refreshAll(); };
+    }
+  }
+  function refreshAll() { loadOverview(); loadSessions(); loadOnus(); loadUsage(); loadSeries(); }
+
   // ---------------------------------------------------------------- ciclo
   initCharts();
   const every = (fn, s) => { fn(); return setInterval(fn, s * 1000); };
+  await loadDevices();
+  setInterval(loadDevices, 120000);
   every(loadOverview, 10);
   every(loadSessions, 15);
   every(loadEvents, 30);

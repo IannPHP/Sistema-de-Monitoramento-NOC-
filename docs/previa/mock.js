@@ -73,7 +73,7 @@
     let rxT = 0, txT = 0, peak = 0;
     for (let t = midnight / 1000; t < now; t += 300) { rxT += down(t) / 8 * 300; txT += up(t) / 8 * 300; peak = Math.max(peak, down(t)); }
     return {
-      client: "DW Telecom", demo: true, now, poll_seconds: 15, age: 3,
+      client: "DW Telecom", rb_device: { id: 1, name: "RB Borda" }, olt_device: { id: 2, name: "OLT Hioso" }, now, poll_seconds: 15, age: 3,
       wan: { interface: "ether1", up: true, link_rate: "1Gbps", capacity_bps: CAP, rx_bps: down(now), tx_bps: up(now),
         today_rx_bytes: rxT, today_tx_bytes: txT, peak_today_bps: peak },
       rb: { identity: "RB-DW-BORDA", board: "CCR2004-1G-12S+2XS", version: "7.16.2", uptime_s: 41 * 86400 + 3600 * 5,
@@ -127,6 +127,7 @@
       const [p, qs] = path.split("?");
       const q = Object.fromEntries(new URLSearchParams(qs || ""));
       switch (p) {
+        case "devices": return [{ id: 1, name: "RB Borda", type: "mikrotik" }, { id: 2, name: "OLT Hioso", type: "hioso" }];
         case "overview": return overview();
         case "series": return series(q.group, q.range);
         case "pppoe": return pppoe();

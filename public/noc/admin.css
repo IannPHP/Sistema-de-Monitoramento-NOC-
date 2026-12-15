@@ -1,0 +1,57 @@
+/* Telas de administração */
+.adm-nav { display: flex; gap: 4px; margin-left: 8px; }
+.adm-nav a { color: var(--muted); text-decoration: none; padding: 7px 12px; border-radius: 8px; font-weight: 600; }
+.adm-nav a:hover { color: var(--text); }
+.adm-nav a.on { background: var(--brand-dark); color: #fff; }
+.who { color: var(--muted); font-size: 13px; }
+main.adm { max-width: 1200px; }
+.adm h1 { font-size: 20px; margin: 4px 0 0; display: flex; align-items: center; gap: 12px; }
+.adm h1 .right { margin-left: auto; }
+.adm p.lead { color: var(--muted); margin: 4px 0 0; }
+.btn { display: inline-flex; align-items: center; gap: 6px; background: var(--brand); color: #fff; border: 0; border-radius: 8px;
+  padding: 9px 14px; font: inherit; font-weight: 700; cursor: pointer; text-decoration: none; font-size: 14px; }
+.btn:hover { background: #4682bb; }
+.btn.sec { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); font-weight: 600; }
+.btn.sec:hover { border-color: var(--brand); }
+.btn.danger { background: transparent; border: 1px solid rgba(235,79,80,.5); color: #ff8b8c; font-weight: 600; }
+.btn.danger:hover { background: rgba(235,79,80,.12); }
+.btn.sm { padding: 6px 10px; font-size: 13px; }
+.actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.actions form { margin: 0; }
+.flash { padding: 10px 14px; border-radius: var(--radius); font-weight: 500; }
+.flash.ok { background: rgba(10,172,35,.12); border: 1px solid rgba(10,172,35,.45); color: #7fe08f; }
+.flash.err { background: rgba(235,79,80,.12); border: 1px solid rgba(235,79,80,.5); color: #ff9c9d; }
+.muted { color: var(--muted); }
+.st { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.st::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.st.ok { color: var(--good); } .st.bad { color: var(--crit); } .st.off { color: var(--muted); }
+td.err { white-space: normal; color: #ff9c9d; font-size: 12px; max-width: 320px; }
+
+.form { display: grid; gap: 14px; }
+.fs { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.fs h2 { font-size: 14px; margin: 0 0 12px; }
+.fs .hint { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 6px; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; }
+.field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
+.field input, .field select { width: 100%; background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+  border-radius: 8px; padding: 9px 11px; font: inherit; font-size: 15px; }
+.field input:focus, .field select:focus { outline: none; border-color: var(--brand); }
+.field small { display: block; color: var(--muted); font-size: 12px; margin-top: 5px; }
+.check { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.check input { width: 18px; height: 18px; accent-color: var(--brand); }
+details summary { cursor: pointer; color: var(--muted); font-weight: 600; margin-top: 12px; }
+.roles { display: grid; gap: 8px; }
+.roles label { display: flex; gap: 10px; align-items: flex-start; background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 8px; padding: 10px 12px; cursor: pointer; }
+.roles label:has(input:checked) { border-color: var(--brand); }
+.roles input { margin-top: 3px; accent-color: var(--brand); }
+.roles b { display: block; } .roles span { color: var(--muted); font-size: 13px; }
+
+.test-out { margin-top: 12px; display: none; }
+.test-out.show { display: block; }
+.test-out pre { background: #0b0f15; border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 300px; overflow: auto;
+  font-size: 12px; white-space: pre-wrap; }
+.test-out table { margin-top: 8px; }
+.pill.role-admin { background: rgba(59,112,162,.25); color: #8fbcec; }
+.pill.role-tecnico { background: rgba(152,135,239,.2); color: #c3b8ff; }
+.pill.role-visualizador { background: rgba(141,151,166,.15); color: var(--muted); }

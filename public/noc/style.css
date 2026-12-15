@@ -140,3 +140,9 @@ footer img { height: 26px; vertical-align: middle; opacity: .8; margin-left: 4px
 .pill.off { background: rgba(235,79,80,.18); color: #ff8b8c; }
 
 #c-usage { min-height: 400px; }
+
+.banner.info { background: rgba(59,112,162,.14); border-color: rgba(59,112,162,.6); font-weight: 500; }
+.banner a { color: #8fbcec; }
+.devsel { display: flex; gap: 8px; }
+.devsel select { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 7px 10px; font: inherit; font-weight: 600; max-width: 220px; }
+.devsel select:focus { outline: none; border-color: var(--brand); }

@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Admin\DeviceController;
+use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\NocApiController;
 use Illuminate\Support\Facades\Route;
@@ -8,15 +10,38 @@ Route::get('/login', [AuthController::class, 'show'])->name('login')->middleware
 Route::post('/login', [AuthController::class, 'login'])->middleware('guest');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'papel:admin,tecnico,visualizador'])->group(function () {
     Route::view('/', 'dashboard')->name('dashboard');
 
     Route::prefix('api')->controller(NocApiController::class)->group(function () {
+        Route::get('devices', 'devices');
         Route::get('overview', 'overview');
         Route::get('series', 'series');
         Route::get('pppoe', 'pppoe');
         Route::get('onus', 'onus');
         Route::get('usage', 'usage');
         Route::get('events', 'events');
+    });
+});
+
+// Administração
+Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
+    Route::middleware('papel:admin,tecnico')->group(function () {
+        Route::redirect('/', '/admin/equipamentos');
+        Route::get('equipamentos', [DeviceController::class, 'index'])->name('devices.index');
+        Route::get('equipamentos/novo', [DeviceController::class, 'create'])->name('devices.create');
+        Route::post('equipamentos', [DeviceController::class, 'store'])->name('devices.store');
+        Route::get('equipamentos/{device}/editar', [DeviceController::class, 'edit'])->name('devices.edit');
+        Route::put('equipamentos/{device}', [DeviceController::class, 'update'])->name('devices.update');
+        Route::delete('equipamentos/{device}', [DeviceController::class, 'destroy'])->name('devices.destroy');
+        Route::post('equipamentos/{device}/testar', [DeviceController::class, 'test'])->name('devices.test')->middleware('throttle:10,1');
+    });
+    Route::middleware('papel:admin')->group(function () {
+        Route::get('usuarios', [UserController::class, 'index'])->name('users.index');
+        Route::get('usuarios/novo', [UserController::class, 'create'])->name('users.create');
+        Route::post('usuarios', [UserController::class, 'store'])->name('users.store');
+        Route::get('usuarios/{user}/editar', [UserController::class, 'edit'])->name('users.edit');
+        Route::put('usuarios/{user}', [UserController::class, 'update'])->name('users.update');
+        Route::delete('usuarios/{user}', [UserController::class, 'destroy'])->name('users.destroy');
     });
 });

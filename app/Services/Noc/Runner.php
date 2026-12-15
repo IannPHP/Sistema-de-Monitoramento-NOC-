@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Services\Noc;
+
+use App\Models\Device;
+use Throwable;
+
+/**
+ * Base dos coletores por equipamento: guarda alertas ativos e erros de coleta.
+ */
+abstract class Runner
+{
+    /** @var array<string, array{active: bool, level: string, source: string, message: string}> */
+    protected array $flags = [];
+
+    protected ?string $error = null;
+
+    public function __construct(protected Device $device, protected Monitor $monitor) {}
+
+    abstract public function tick(int $now): void;
+
+    protected function key(string $name): string
+    {
+        return $this->device->key($name);
+    }
+
+    /** Prefixa as métricas com o id do equipamento e grava. */
+    protected function write(int $ts, array $samples): void
+    {
+        $out = [];
+        foreach ($samples as $k => $v) {
+            $out[$this->key($k)] = $v;
+        }
+        Store::writeSamples($ts, $out);
+    }
+
+    /** Liga/desliga um alerta, avisando só quando muda. */
+    protected function flag(string $key, bool $active, string $level, string $on, string $off): void
+    {
+        $was = $this->flags[$key]['active'] ?? false;
+        if ($active && ! $was) {
+            $this->monitor->notify($level, $this->device->name, $on);
+        } elseif (! $active && $was) {
+            $this->monitor->notify('ok', $this->device->name, $off);
+        }
+        $this->flags[$key] = ['active' => $active, 'level' => $level, 'source' => $this->device->name, 'message' => $on];
+    }
+
+    public function failed(Throwable $e): void
+    {
+        $msg = $e->getMessage() ?: get_class($e);
+        if ($this->error === null) {
+            $this->monitor->notify('critico', $this->device->name, "Sem resposta na coleta: {$msg}");
+        }
+        $this->error = $msg;
+        Store::setState($this->key('erro'), $msg);
+    }
+
+    protected function recovered(): void
+    {
+        if ($this->error !== null) {
+            $this->monitor->notify('ok', $this->device->name, 'Coleta normalizada');
+            $this->error = null;
+        }
+        Store::setState($this->key('erro'), null);
+    }
+
+    /** Alertas ativos deste equipamento. */
+    public function alerts(): array
+    {
+        $out = [];
+        foreach ($this->flags as $f) {
+            if ($f['active']) {
+                $out[] = $f + ['device_id' => $this->device->id];
+            }
+        }
+        if ($this->error !== null) {
+            $out[] = ['level' => 'critico', 'source' => $this->device->name, 'message' => "Sem resposta na coleta: {$this->error}",
+                'device_id' => $this->device->id];
+        }
+
+        return $out;
+    }
+
+    public function close(): void {}
+}

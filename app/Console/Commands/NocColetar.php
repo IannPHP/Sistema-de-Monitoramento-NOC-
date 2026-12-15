@@ -9,18 +9,19 @@ class NocColetar extends Command
 {
     protected $signature = 'noc:coletar {--uma-vez : Faz só uma coleta e sai}';
 
-    protected $description = 'Coleta contínua da RB (SSH) e da OLT Hioso (Telnet)';
+    protected $description = 'Coleta contínua dos equipamentos cadastrados (RB por SSH, OLT Hioso por Telnet)';
 
     public function handle(): int
     {
         $m = new Monitor;
         if ($this->option('uma-vez')) {
+            Monitor::seedFromEnv();
             $m->tick();
             $this->info('Coleta feita.');
 
             return self::SUCCESS;
         }
-        $this->info('Coletor iniciado'.(config('noc.demo') ? ' em MODO DEMONSTRAÇÃO' : '').'. Intervalo: '.config('noc.poll_seconds').'s');
+        $this->info('Coletor iniciado. Intervalo: '.config('noc.poll_seconds').'s');
         $m->run();
     }
 }

@@ -8,7 +8,6 @@ $extraPons = array_filter(array_map('trim', explode(',', (string) env('OLT_PONS'
 
 return [
     'client_name' => env('NOC_CLIENT_NAME', 'DW Telecom'),
-    'demo' => (bool) env('NOC_DEMO', false),
     'poll_seconds' => (int) env('NOC_POLL_SECONDS', 15),
     'retention_days' => (int) env('NOC_RETENTION_DAYS', 60),
     'timezone' => env('NOC_TIMEZONE', 'America/Sao_Paulo'),
@@ -16,7 +15,7 @@ return [
     // MikroTik (RB) acessada por SSH
     'rb' => [
         'host' => env('RB_HOST'),
-        'port' => (int) env('RB_SSH_PORT', env('RB_PORT', 22)), // RB_PORT também é aceito
+        'port' => (int) (env('RB_PORT') ?: env('RB_SSH_PORT') ?: 22), // RB_PORT tem prioridade sobre RB_SSH_PORT
         'user' => env('RB_USER'),
         'password' => env('RB_PASSWORD'),
         'key_file' => env('RB_SSH_KEY_FILE'),          // opcional: chave privada no lugar da senha

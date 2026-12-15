@@ -15,16 +15,21 @@
   <div class="title"><b>Painel NOC</b><span id="client">{{ config('noc.client_name') }}</span></div>
   <img class="dw" src="/noc/brand/dw-telecom.jpg" alt="DW Telecom">
   <div class="grow"></div>
+  <div class="devsel" id="devsel">
+    <select id="selRb" aria-label="RB" hidden></select>
+    <select id="selOlt" aria-label="OLT" hidden></select>
+  </div>
   <div class="ranges" id="ranges">
     <button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" class="on">24h</button>
     <button data-r="7d">7 dias</button><button data-r="30d">30 dias</button>
   </div>
   <div class="live"><span class="dot" id="dot"></span><span id="updated">conectando…</span></div>
+  @if (auth()->user()->canManageDevices())<a class="btn-ghost" href="{{ route('admin.devices.index') }}">Administração</a>@endif
   <form method="post" action="{{ route('logout') }}" style="margin:0">@csrf<button class="btn-ghost" type="submit" title="{{ auth()->user()->email }}">Sair</button></form>
 </header>
 
 <main>
-  <div class="banner demo" id="demo">Modo demonstração: os números abaixo são simulados. Ao ligar a RB e a OLT, o painel passa a mostrar os dados reais.</div>
+  <div class="banner info" id="setup">Nenhum equipamento cadastrado ainda. @if (auth()->user()->canManageDevices())<a href="{{ route('admin.devices.create') }}">Cadastre a RB e a OLT na Administração</a>.@else Peça para um administrador cadastrar a RB e a OLT.@endif</div>
   <div class="banner" id="alert"></div>
 
   <section class="tiles">

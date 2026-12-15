@@ -32,22 +32,19 @@ cp .env.example .env          # no Windows (PowerShell): copy .env.example .env
 docker compose up -d --build
 ```
 
-Crie seu login do painel (vai pedir a senha duas vezes):
+Crie seu login de administrador (vai pedir a senha duas vezes):
 
 ```bash
 docker compose exec app php artisan noc:usuario seu@email.com --nome="Iann"
 ```
 
-Abra **http://localhost:8081** e entre. Se essa porta também estiver ocupada, troque `NOC_HTTP_PORT` no `.env` e rode `docker compose up -d`. Sem a RB configurada a tela fica vazia: siga o passo 3.
-
-Quer só ver a tela com dados simulados? Coloque `NOC_DEMO=true` no `.env` e rode `docker compose restart coletor`. Para voltar ao real: `NOC_DEMO=false`, `docker compose exec app php artisan noc:limpar` (apaga o histórico simulado, mantém os logins) e `docker compose restart coletor`.
+Abra **http://localhost:8081** e entre. Se essa porta também estiver ocupada, troque `NOC_HTTP_PORT` no `.env` e rode `docker compose up -d`.
 
 Comandos do dia a dia:
 
 ```bash
 docker compose logs -f coletor      # ver a coleta acontecendo
-docker compose restart coletor      # depois de mudar o .env
-docker compose up -d --build        # depois de mudar o código
+docker compose up -d --build        # depois de atualizar o código (git pull)
 docker compose down                 # parar (os dados ficam guardados no volume)
 ```
 
@@ -65,13 +62,33 @@ Arquivos principais:
 |---|---|
 | `app/Services/Noc/MikrotikSsh.php` | coleta da RB por SSH |
 | `app/Services/Noc/HiosoOlt.php` | coleta da OLT Hioso por Telnet |
-| `app/Services/Noc/Monitor.php` | ciclo de coleta e alertas |
+| `app/Services/Noc/Monitor.php` | ciclo de coleta (lê os equipamentos do banco) |
+| `app/Services/Noc/MikrotikRunner.php`, `HiosoRunner.php` | coleta e alertas de cada tipo de equipamento |
+| `app/Http/Controllers/Admin/` e `resources/views/admin/` | administração de equipamentos e usuários |
 | `app/Http/Controllers/NocApiController.php` | API que o painel consome |
 | `resources/views/dashboard.blade.php` | HTML do painel |
 | `public/noc/app.js` e `public/noc/style.css` | gráficos, tabelas e visual |
 | `.env.example` | todas as configurações explicadas |
 
-## 3. Ligar na RB (MikroTik) por SSH
+## 3. Administração: equipamentos e usuários
+
+No painel, clique em **Administração** (canto superior direito).
+
+**Equipamentos**: cadastre cada RB e cada OLT com nome, IP, porta, usuário e senha. Dá para editar o IP, o login e as portas a qualquer momento, desativar sem apagar e usar o botão **Testar** para ver se o sistema consegue entrar. As mudanças valem no próximo ciclo de coleta, sem reiniciar. As senhas ficam criptografadas no banco.
+
+**Usuários** (só administrador): crie logins e escolha a permissão.
+
+| Permissão | O que pode fazer |
+|---|---|
+| Administrador | ver o painel, gerenciar equipamentos e usuários |
+| Técnico | ver o painel e gerenciar equipamentos |
+| Visualizador | só ver o painel (bom para o cliente) |
+
+Com mais de uma RB ou OLT cadastrada, aparece um seletor no topo do painel.
+
+Quem já usava `RB_HOST`/`OLT_HOST` no `.env`: na primeira vez que o sistema sobe sem nenhum equipamento cadastrado, ele cria os equipamentos a partir do `.env`. Depois disso, vale o que estiver na Administração.
+
+### RB MikroTik (SSH)
 
 Na RB, crie um grupo e um usuário **só de leitura** para o sistema (troque a senha e o IP do servidor):
 
@@ -80,75 +97,24 @@ Na RB, crie um grupo e um usuário **só de leitura** para o sistema (troque a s
 /user add name=noc group=noc-leitura password=TROQUE-ESTA-SENHA address=IP-DO-SERVIDOR/32
 ```
 
-No `.env`:
+Na Administração, use esse usuário, a porta do SSH da RB e o nome da interface do link (ex.: `ether2`). O **Testar** mostra as interfaces com mais tráfego, para conferir qual é o link.
 
-```
-NOC_DEMO=false
-RB_HOST=192.168.88.1
-RB_SSH_PORT=22                 # porta do SSH na RB (se mudou do padrão, ex.: 1101)
-RB_USER=noc
-RB_PASSWORD=a-senha-que-voce-criou
-RB_WAN_INTERFACE=ether1
-RB_WAN_CAPACITY_MBPS=1000
-RB_OLT_INTERFACE=ether2        # porta da RB que vai para a OLT (opcional)
-```
+### OLT Hioso (Telnet)
 
-Teste:
+Cadastre IP, porta (23), usuário, senha e as PONs ativas. Os comandos mudam entre modelos e firmwares da Hioso. Se o **Testar** não reconhecer as ONUs, ajuste em "Comandos da OLT (avançado)" no cadastro e mande a "Resposta completa do equipamento" que a gente adapta o leitor.
 
-```bash
-docker compose exec app php artisan noc:testar rb
-```
+Pelo terminal também dá para testar: `docker compose exec app php artisan noc:testar` lista os equipamentos e `noc:testar <id> --bruto` testa um deles.
 
-Se aparecer `Conectou!` com a ether1 e os PPPoE, ligue a coleta:
+O PC ou servidor onde o Docker roda precisa alcançar os equipamentos (mesma rede, VPN ou IP liberado no firewall).
 
-```bash
-docker compose restart coletor
-docker compose logs -f coletor
-```
+## 4. Segurança
 
-Os gráficos começam a encher em uns 30 segundos (a taxa precisa de duas leituras). Se a RB não responder, aparece um alerta vermelho no topo do painel com o motivo.
-
-O PC ou servidor onde o Docker roda precisa alcançar a RB na porta SSH (mesma rede, VPN ou IP liberado no firewall).
-
-## 4. Ligar na OLT Hioso por Telnet
-
-No `.env`:
-
-```
-OLT_HOST=10.0.0.2
-OLT_USER=admin
-OLT_PASSWORD=senha-da-olt
-OLT_PONS=1,2,3,4
-OLT_MODEL=HA7304
-```
-
-Teste e veja a resposta da OLT:
-
-```bash
-docker compose exec app php artisan noc:testar olt --bruto
-```
-
-Os comandos mudam entre modelos e firmwares da Hioso. Se o teste não reconhecer as ONUs, ajuste no `.env`:
-
-```
-OLT_CMD_PRE=enable
-OLT_CMD_ONU_INFO="show onu info epon 0/{pon} all"
-OLT_CMD_ONU_OPTICAL="show onu optical-ddm epon 0/{pon}"
-OLT_CMD_OLT_OPTICAL="show epon 0/1 optical-ddm"
-```
-
-(`{pon}` vira o número de cada PON de `OLT_PONS`.) Se mesmo assim não reconhecer, mande a saída do `--bruto` que a gente adapta o leitor.
-
-Depois de configurar: `docker compose restart coletor`.
-
-## 5. Segurança
-
-- O `.env` tem as senhas: ele **não vai para o GitHub** (está no `.gitignore`).
+- As senhas dos equipamentos ficam criptografadas no banco com a `APP_KEY`. O `.env` **não vai para o GitHub** (está no `.gitignore`).
 - A coleta só lê. O usuário da RB não tem permissão de escrita.
 - Telnet não é criptografado: deixe o painel na mesma rede da OLT ou use VPN (WireGuard) entre o servidor e o provedor.
 - Não exponha a porta SSH da RB para a internet inteira: libere só o IP do servidor (`address=` no usuário e no firewall).
 
-## 6. Colocar no ar (depois)
+## 5. Colocar no ar (depois)
 
 Num servidor com Docker, com um domínio apontado para ele, mude no `.env`:
 

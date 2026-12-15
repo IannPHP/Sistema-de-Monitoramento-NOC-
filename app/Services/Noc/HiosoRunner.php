@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Services\Noc;
+
+use App\Models\Device;
+
+/**
+ * Coleta de uma OLT Hioso: ping a cada ciclo, ONUs por Telnet no intervalo da OLT.
+ */
+class HiosoRunner extends Runner
+{
+    private HiosoOlt $olt;
+
+    private int $lastTelnet = 0;
+
+    private ?array $prevOnus = null;
+
+    public function __construct(Device $device, Monitor $monitor)
+    {
+        parent::__construct($device, $monitor);
+        $this->olt = new HiosoOlt($device->hiosoConfig());
+    }
+
+    public function tick(int $now): void
+    {
+        $cfg = $this->device->hiosoConfig();
+        $ping = HiosoOlt::ping($cfg['host']);
+        $up = $ping['loss'] < 100;
+        $samples = ['olt.ping_ms' => $ping['ms'], 'olt.loss_pct' => $ping['loss'], 'olt.up' => $up ? 1 : 0];
+        [, $prev] = Store::getState($this->key('olt'));
+        $state = array_merge($prev ?: [], ['up' => $up, 'ping_ms' => $ping['ms'], 'loss_pct' => $ping['loss']]);
+        $this->flag('olt_down', ! $up, 'critico', 'OLT não responde ao ping', 'OLT respondendo novamente');
+
+        if ($now - $this->lastTelnet >= $cfg['poll_seconds']) {
+            $this->lastTelnet = $now;
+            try {
+                $raw = $this->olt->fetch();
+                Store::setState($this->key('olt_raw'), $this->olt->lastRaw, $now);
+                $p = HiosoOlt::parse($raw);
+                $state = array_merge($state, $this->onus($p['onus'], $cfg), ['temp_c' => $p['temp_c'], 'telnet_ts' => $now]);
+                $this->recovered();
+            } catch (\Throwable $e) {
+                Store::setState($this->key('olt_raw'), $this->olt->lastRaw, $now);
+                $this->failed($e);
+            }
+        }
+        if (isset($state['onu_online'])) {
+            $samples['olt.onu_online'] = $state['onu_online'];
+            $samples['olt.temp_c'] = $state['temp_c'] ?? null;
+        }
+        Store::setState($this->key('olt'), $state, $now);
+        $this->write($now, $samples);
+    }
+
+    private function onus(array $onus, array $cfg): array
+    {
+        $name = $this->device->name;
+        $sum = HiosoOlt::summary($onus, $cfg['weak_dbm']);
+        $byId = array_column($onus, null, 'id');
+        if ($this->prevOnus !== null) {
+            $went = [];
+            foreach ($byId as $id => $o) {
+                $before = $this->prevOnus[$id] ?? null;
+                if ($before && $before['online'] && ! $o['online']) {
+                    $went[] = $id;
+                }
+                if ($o['online'] && $o['rx_dbm'] !== null && $o['rx_dbm'] < $cfg['weak_dbm'] && ! (($before['rx_dbm'] ?? 0) < $cfg['weak_dbm'])) {
+                    Store::addEvent('aviso', $name, sprintf('ONU %s%s com sinal fraco (%s dBm)', $id,
+                        $o['name'] ? " ({$o['name']})" : '', number_format($o['rx_dbm'], 1, ',', '')));
+                }
+            }
+            if ($went) {
+                Store::addEvent('info', $name, count($went) > 10 ? count($went).' ONUs ficaram offline' : 'ONU offline: '.implode(', ', $went));
+            }
+        }
+        foreach ($sum['pons'] as $p) {
+            $this->flag('pon_'.$p['pon'], $p['online'] === 0 && $p['offline'] > 0, 'critico',
+                "PON {$p['pon']} sem nenhuma ONU online (possível rompimento de fibra)",
+                "PON {$p['pon']} voltou: {$p['online']} ONUs online");
+        }
+        $this->prevOnus = $byId;
+        Store::setState($this->key('onus'), $onus);
+
+        return $sum + ['weak_dbm' => $cfg['weak_dbm']];
+    }
+}

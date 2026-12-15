@@ -6,7 +6,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Apaga métricas, eventos e estado (por exemplo, os dados do modo demonstração).
+ * Apaga métricas, eventos e estado de todos os equipamentos.
  * Os logins do painel continuam.
  */
 class NocLimpar extends Command
@@ -22,7 +22,7 @@ class NocLimpar extends Command
         }
         DB::table('noc_samples')->delete();
         DB::table('noc_events')->delete();
-        DB::table('noc_state')->where('name', '!=', 'dados_reais_desde')->delete();
+        DB::table('noc_state')->delete();
         $this->info('Histórico apagado. Reinicie o coletor: docker compose restart coletor');
 
         return self::SUCCESS;

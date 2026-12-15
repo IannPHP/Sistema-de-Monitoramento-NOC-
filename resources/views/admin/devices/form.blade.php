@@ -67,6 +67,10 @@
         <input id="olt_interface" name="olt_interface" value="{{ $o('olt_interface') }}" placeholder="Ex.: ether3">
         <small>Mostra o tráfego da OLT no painel.</small>
       </div>
+      <div class="field"><label for="ppp_ignore">Logins PPPoE que não são clientes <span class="hint">opcional</span></label>
+        <input id="ppp_ignore" name="ppp_ignore" value="{{ $o('ppp_ignore') }}" placeholder="Ex.: poplink">
+        <small>Separados por vírgula. Ficam fora da contagem de clientes e dos relatórios.</small>
+      </div>
     </div>
   </section>
 

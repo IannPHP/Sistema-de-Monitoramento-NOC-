@@ -140,7 +140,9 @@ class Report
     public static function clients(Device $device, string $de, string $ate): array
     {
         $rows = DB::table('noc_usage')->where('device_id', $device->id)->where('kind', 'cliente')
-            ->whereBetween('day', [$de, $ate])->groupBy('name')
+            ->whereBetween('day', [$de, $ate])
+            ->whereNotIn(DB::raw('LOWER(name)'), array_map('mb_strtolower', $device->mikrotikConfig()['ppp_ignore']) ?: [''])
+            ->groupBy('name')
             ->selectRaw('name, SUM(down) AS down, SUM(up) AS up, SUM(seconds) AS seconds, COUNT(DISTINCT day) AS days')
             ->orderByRaw('SUM(down) + SUM(up) DESC')->get();
 

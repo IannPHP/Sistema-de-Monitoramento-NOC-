@@ -53,6 +53,28 @@ class RelatorioTest extends TestCase
         $this->actingAs($u)->get('/relatorios/link.csv'.$q)->assertOk();
     }
 
+    public function test_login_que_nao_e_cliente_fica_fora(): void
+    {
+        $rb = $this->rb();
+        $rb->update(['options' => $rb->options + ['ppp_ignore' => 'poplink']]);
+        Store::addUsage($rb->id, '2026-12-01', [
+            ['kind' => 'cliente', 'name' => 'poplink', 'down' => 900_000_000_000, 'up' => 1],
+            ['kind' => 'cliente', 'name' => 'maria', 'down' => 1_000_000_000, 'up' => 0],
+        ]);
+        $this->actingAs(User::factory()->create())->get('/relatorios?periodo=personalizado&de=2026-12-01&ate=2026-12-01')
+            ->assertOk()->assertSee('maria')->assertDontSee('poplink');
+    }
+
+    public function test_admin_salva_logins_ignorados(): void
+    {
+        $rb = $this->rb();
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->put("/admin/equipamentos/{$rb->id}", [
+            'name' => 'RB Borda', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 225, 'active' => '1',
+            'wan_interface' => 'ether2', 'wan_capacity_mbps' => 1000, 'ppp_ignore' => ' poplink ,outro',
+        ])->assertRedirect();
+        $this->assertSame(['poplink', 'outro'], $rb->fresh()->mikrotikConfig()['ppp_ignore']);
+    }
+
     public function test_sem_login_nao_ve_relatorio(): void
     {
         $this->get('/relatorios')->assertRedirect('/login');

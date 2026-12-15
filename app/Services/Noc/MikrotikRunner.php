@@ -36,6 +36,12 @@ class MikrotikRunner extends Runner
         }
         $this->recovered();
         $cfg = $this->device->mikrotikConfig();
+        // tira os logins PPPoE que não são clientes (ex.: o link que chega por PPPoE)
+        if ($cfg['ppp_ignore']) {
+            $ignore = array_map('mb_strtolower', $cfg['ppp_ignore']);
+            $r['sessions'] = array_values(array_filter($r['sessions'], fn ($s) => ! in_array(mb_strtolower($s['user']), $ignore, true)));
+            $r['samples']['pppoe.count'] = count($r['sessions']);
+        }
         $info = $r['info'];
         $samples = $r['samples'];
 

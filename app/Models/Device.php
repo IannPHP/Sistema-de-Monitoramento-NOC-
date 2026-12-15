@@ -58,6 +58,8 @@ class Device extends Model
             'wan_interface' => $this->opt('wan_interface', 'ether1'),
             'wan_capacity_mbps' => (float) $this->opt('wan_capacity_mbps', 1000),
             'olt_interface' => $this->opt('olt_interface'),
+            // logins PPPoE que não são clientes (ex.: o link que chega por PPPoE)
+            'ppp_ignore' => self::list((string) $this->opt('ppp_ignore', '')),
         ];
     }
 

@@ -118,6 +118,9 @@ Botão **Relatórios** no topo do painel (todos os perfis veem). Escolha a RB e 
 - **Imprimir / PDF:** sai em A4 com as logos da CODEXBOX e da DW Telecom (no Chrome, destino "Salvar como PDF").
 - **Planilha do link / dos clientes:** CSV que abre direto no Excel.
 
+Se algum login PPPoE não for cliente (ex.: o link que chega por PPPoE, como `poplink`), coloque-o no campo
+**Logins PPPoE que não são clientes** da RB na Administração: ele sai da contagem de clientes e dos relatórios.
+
 O consumo é somado por dia na tabela `noc_usage` a cada coleta: o link pela interface do link da RB,
 e cada cliente pela interface `<pppoe-usuário>` que a RB cria na conexão. Ele começa a contar a partir
 desta versão; o que aconteceu antes não entra. Períodos em que o coletor ficou parado aparecem em

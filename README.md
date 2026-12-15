@@ -38,7 +38,9 @@ Crie seu login do painel (vai pedir a senha duas vezes):
 docker compose exec app php artisan noc:usuario seu@email.com --nome="Iann"
 ```
 
-Abra **http://localhost:8080** e entre. Ele começa em **modo demonstração** (`NOC_DEMO=true`), com dados simulados, para você ver tudo funcionando sem a RB e a OLT.
+Abra **http://localhost:8080** e entre. Sem a RB configurada a tela fica vazia: siga o passo 3.
+
+Quer só ver a tela com dados simulados? Coloque `NOC_DEMO=true` no `.env` e rode `docker compose restart coletor`. Para voltar ao real: `NOC_DEMO=false`, `docker compose exec app php artisan noc:limpar` (apaga o histórico simulado, mantém os logins) e `docker compose restart coletor`.
 
 Comandos do dia a dia:
 
@@ -96,6 +98,17 @@ Teste:
 ```bash
 docker compose exec app php artisan noc:testar rb
 ```
+
+Se aparecer `Conectou!` com a ether1 e os PPPoE, ligue a coleta:
+
+```bash
+docker compose restart coletor
+docker compose logs -f coletor
+```
+
+Os gráficos começam a encher em uns 30 segundos (a taxa precisa de duas leituras). Se a RB não responder, aparece um alerta vermelho no topo do painel com o motivo.
+
+O PC ou servidor onde o Docker roda precisa alcançar a RB na porta SSH (mesma rede, VPN ou IP liberado no firewall).
 
 ## 4. Ligar na OLT Hioso por Telnet
 

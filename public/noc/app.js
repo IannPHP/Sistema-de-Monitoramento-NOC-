@@ -244,6 +244,8 @@
         <td class="r num"><span class="sig ${sigClass(p.worst_rx, weakDbm)}">${p.worst_rx == null ? "—" : nf1.format(p.worst_rx)}</span></td></tr>`).join("");
     } else {
       setStatus($("oltstatus"), null, "Não configurada");
+      $("oltsub").textContent = "Preencha OLT_HOST no .env";
+      $("oltkv").innerHTML = "<dt>Status</dt><dd>Aguardando configuração</dd>";
     }
     $("oltsrc").textContent = o.olt_traffic?.source ? "medido na porta da RB ligada à OLT" : "";
 

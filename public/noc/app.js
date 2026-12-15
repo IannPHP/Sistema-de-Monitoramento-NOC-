@@ -226,10 +226,10 @@
     if (olt) {
       $("oltlabel").textContent = olt.name;
       $("oltname").textContent = olt.name + (olt.model ? ` · ${olt.model}` : "");
-      setStatus($("oltstatus"), olt.up, olt.up ? "Online" : "Sem resposta");
+      setStatus($("oltstatus"), olt.up, olt.up == null ? "Sem dados" : olt.up ? "Online" : "Sem resposta");
       $("oltsub").textContent = `${olt.onu_online ?? "—"}/${olt.onu_total ?? "—"} ONUs online · ping ${olt.ping_ms == null ? "—" : nf1.format(olt.ping_ms) + " ms"}`;
       const kv = [
-        ["Status", olt.up ? "Online" : "Sem resposta"],
+        ["Status", olt.up == null ? "Sem dados" : olt.up ? "Online" : "Sem resposta"],
         ["Endereço", olt.host],
         ["ONUs online", `${olt.onu_online ?? "—"} de ${olt.onu_total ?? "—"}`],
         ["ONUs com sinal fraco", olt.onu_weak ?? "—"],

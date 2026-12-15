@@ -16,7 +16,7 @@ return [
     // MikroTik (RB) acessada por SSH
     'rb' => [
         'host' => env('RB_HOST'),
-        'port' => (int) env('RB_SSH_PORT', 22),
+        'port' => (int) env('RB_SSH_PORT', env('RB_PORT', 22)), // RB_PORT também é aceito
         'user' => env('RB_USER'),
         'password' => env('RB_PASSWORD'),
         'key_file' => env('RB_SSH_KEY_FILE'),          // opcional: chave privada no lugar da senha

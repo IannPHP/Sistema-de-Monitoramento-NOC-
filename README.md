@@ -85,7 +85,7 @@ No `.env`:
 ```
 NOC_DEMO=false
 RB_HOST=192.168.88.1
-RB_SSH_PORT=22
+RB_SSH_PORT=22                 # porta do SSH na RB (se mudou do padrão, ex.: 1101)
 RB_USER=noc
 RB_PASSWORD=a-senha-que-voce-criou
 RB_WAN_INTERFACE=ether1

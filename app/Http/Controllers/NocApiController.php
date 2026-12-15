@@ -38,6 +38,11 @@ class NocApiController extends Controller
         $peak = Store::series(['wan.rx_bps'], $midnight, $now, 86400 * 2, 'max')['series'][0];
         $peak = array_filter($peak, fn ($v) => $v !== null);
 
+        // informação antiga (equipamento sem resposta) não deve aparecer como "no ar"
+        $rbStale = ! $rbTs || $now - $rbTs > $poll * 4;
+        if ($olt && $now - $oltTs > max($poll * 4, 60)) {
+            $olt['up'] = null;
+        }
         if ($olt) {
             $olt += ['name' => config('noc.olt.name'), 'model' => config('noc.olt.model'), 'host' => config('noc.olt.host') ?: '—',
                 'weak_dbm' => config('noc.olt.weak_dbm')];
@@ -52,7 +57,7 @@ class NocApiController extends Controller
             'age' => $rbTs ? $now - $rbTs : null,
             'wan' => [
                 'interface' => config('noc.rb.wan_interface'),
-                'up' => $rb ? (bool) ($rb['wan_up'] ?? false) : null,
+                'up' => $rb && ! $rbStale ? (bool) ($rb['wan_up'] ?? false) : null,
                 'link_rate' => $rb['link_rate'] ?? null,
                 'capacity_bps' => config('noc.rb.wan_capacity_mbps') * 1e6,
                 'rx_bps' => $last['wan.rx_bps'], 'tx_bps' => $last['wan.tx_bps'],

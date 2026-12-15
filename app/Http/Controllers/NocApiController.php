@@ -27,6 +27,9 @@ class NocApiController extends Controller
         $poll = config('noc.poll_seconds');
         [$rbTs, $rb] = Store::getState('rb');
         [$oltTs, $olt] = Store::getState('olt');
+        if (! config('noc.olt.host') && ! config('noc.demo')) {
+            $olt = null; // OLT não configurada: não mostra nada antigo
+        }
         [$sTs, $sessions] = Store::getState('sessions');
         [, $alerts] = Store::getState('alerts');
         $last = Store::latest(['wan.rx_bps', 'wan.tx_bps', 'wan.up', 'oltport.down_bps', 'oltport.up_bps', 'pppoe.count'], $poll * 4);

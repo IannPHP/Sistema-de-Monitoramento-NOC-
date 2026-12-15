@@ -22,7 +22,7 @@ class NocLimpar extends Command
         }
         DB::table('noc_samples')->delete();
         DB::table('noc_events')->delete();
-        DB::table('noc_state')->delete();
+        DB::table('noc_state')->where('name', '!=', 'dados_reais_desde')->delete();
         $this->info('Histórico apagado. Reinicie o coletor: docker compose restart coletor');
 
         return self::SUCCESS;

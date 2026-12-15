@@ -253,15 +253,19 @@ class Monitor
 
     public function run(): never
     {
-        [, $modo] = Store::getState('modo');
-        if (! $this->demo && $modo === 'demo') {
-            // saiu do modo demonstração: apaga os dados simulados para não misturar com os reais
+        // Na primeira vez em coleta real, apaga tudo o que veio antes (dados simulados).
+        // Usa uma marca própria para valer também em instalações que já rodaram versões antigas.
+        [, $realDesde] = Store::getState('dados_reais_desde');
+        if (! $this->demo && ! $realDesde) {
             \Illuminate\Support\Facades\DB::table('noc_samples')->delete();
             \Illuminate\Support\Facades\DB::table('noc_events')->delete();
             \Illuminate\Support\Facades\DB::table('noc_state')->delete();
-            Store::addEvent('ok', 'Sistema', 'Dados simulados apagados: coleta real iniciada');
+            Store::setState('dados_reais_desde', time());
+            Store::addEvent('ok', 'Sistema', 'Coleta real iniciada (histórico anterior apagado)');
         }
-        Store::setState('modo', $this->demo ? 'demo' : 'real');
+        if ($this->demo) {
+            \Illuminate\Support\Facades\DB::table('noc_state')->where('name', 'dados_reais_desde')->delete();
+        }
         if ($this->demo && ! Store::latest(['wan.rx_bps'], 3600)['wan.rx_bps']) {
             $this->demo->backfill();
             Store::addEvent('ok', 'Sistema', 'Painel iniciado em modo demonstração');

@@ -53,6 +53,13 @@ class NocTestar extends Command
             ['Velocidade negociada', $d['link']['rate'] ?? '-'],
             ['Sessões PPPoE ativas', count($d['ppp'])],
         ]);
+        // ajuda a achar a porta do link: interfaces físicas com mais tráfego acumulado
+        $fis = array_filter($d['ifaces'], fn ($i, $n) => ! str_starts_with($n, '<'), ARRAY_FILTER_USE_BOTH);
+        uasort($fis, fn ($a, $b) => ($b['rx'] + $b['tx']) <=> ($a['rx'] + $a['tx']));
+        $this->line('Interfaces com mais tráfego (a do link costuma ser a primeira):');
+        $this->table(['Interface', 'Recebido', 'Enviado', 'Status'], array_map(fn ($n) => [
+            $n, round($fis[$n]['rx'] / 1e9, 1).' GB', round($fis[$n]['tx'] / 1e9, 1).' GB', $fis[$n]['running'] ? 'ativa' : 'parada',
+        ], array_slice(array_keys($fis), 0, 8)));
         foreach (array_slice($d['ppp'], 0, 5) as $p) {
             $this->line("  {$p['user']}  {$p['address']}  {$p['mac']}  {$p['uptime']}");
         }

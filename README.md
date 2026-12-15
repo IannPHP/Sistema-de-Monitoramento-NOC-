@@ -38,7 +38,7 @@ Crie seu login do painel (vai pedir a senha duas vezes):
 docker compose exec app php artisan noc:usuario seu@email.com --nome="Iann"
 ```
 
-Abra **http://localhost:8080** e entre. Sem a RB configurada a tela fica vazia: siga o passo 3.
+Abra **http://localhost:8081** e entre. Se essa porta também estiver ocupada, troque `NOC_HTTP_PORT` no `.env` e rode `docker compose up -d`. Sem a RB configurada a tela fica vazia: siga o passo 3.
 
 Quer só ver a tela com dados simulados? Coloque `NOC_DEMO=true` no `.env` e rode `docker compose restart coletor`. Para voltar ao real: `NOC_DEMO=false`, `docker compose exec app php artisan noc:limpar` (apaga o histórico simulado, mantém os logins) e `docker compose restart coletor`.
 

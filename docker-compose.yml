@@ -9,7 +9,7 @@ services:
     environment:
       NOC_ROLE: app
     ports:
-      - "${NOC_HTTP_PORT:-8080}:80"
+      - "${NOC_HTTP_PORT:-8081}:80"
     volumes:
       - noc-data:/app/database/data
     restart: unless-stopped

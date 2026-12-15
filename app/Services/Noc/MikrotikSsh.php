@@ -19,7 +19,7 @@ use RuntimeException;
  */
 class MikrotikSsh
 {
-    private ?SSH2 $ssh = null;
+    protected ?SSH2 $ssh = null;
 
     /** contadores da coleta anterior: nome da interface => [rx, tx, id] */
     private array $prev = [];
@@ -50,7 +50,7 @@ class MikrotikSsh
         return $name;
     }
 
-    private function connect(): void
+    protected function connect(): void
     {
         $ssh = new SSH2($this->cfg['host'], $this->cfg['port'], 10);
         $cred = ! empty($this->cfg['key_file'])
@@ -66,16 +66,43 @@ class MikrotikSsh
     /** Executa o script e devolve a saída bruta (usado também pelo comando de teste). */
     public function raw(): string
     {
-        if (! $this->ssh || ! $this->ssh->isConnected()) {
-            $this->connect();
+        // Se a conexão ficar presa (ex.: a RB demorou e o canal SSH não fechou), o phpseclib
+        // recusa o próximo comando ("Please close the channel..."). Por isso, em qualquer
+        // falha a conexão é descartada e a coleta tenta de novo uma vez, com conexão nova.
+        for ($try = 1; ; $try++) {
+            try {
+                if (! $this->ssh || ! $this->ssh->isConnected()) {
+                    $this->connect();
+                }
+                $out = $this->ssh->exec($this->script());
+                $timedOut = $this->ssh->isTimeout();
+                if ($timedOut) {
+                    $this->reset();   // canal ficou aberto: não reaproveitar
+                }
+                if (is_string($out) && str_contains($out, 'LINK|')) {
+                    return $out;      // chegou até a última linha do script
+                }
+                throw new RuntimeException($timedOut
+                    ? 'A RB demorou mais de 30 segundos para responder'
+                    : 'A RB não respondeu ao comando SSH');
+            } catch (\Throwable $e) {
+                $this->reset();
+                $loginRecusado = str_contains($e->getMessage(), 'recusado');
+                if ($try >= 2 || $loginRecusado) {
+                    throw $e instanceof RuntimeException ? $e : new RuntimeException($e->getMessage(), 0, $e);
+                }
+            }
         }
-        $out = $this->ssh->exec($this->script());
-        if ($out === false || $out === '') {
-            $this->ssh = null;
-            throw new RuntimeException('A RB não respondeu ao comando SSH');
-        }
+    }
 
-        return $out;
+    /** Fecha e descarta a conexão SSH (a próxima coleta abre outra). */
+    public function reset(): void
+    {
+        try {
+            $this->ssh?->disconnect();
+        } catch (\Throwable) {
+        }
+        $this->ssh = null;
     }
 
     public static function parse(string $raw): array

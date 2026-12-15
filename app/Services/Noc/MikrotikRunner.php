@@ -110,4 +110,9 @@ class MikrotikRunner extends Runner
         }
         Store::addUsage($this->device->id, Store::localDay($now), $rows);
     }
+
+    public function close(): void
+    {
+        $this->ssh->reset();
+    }
 }

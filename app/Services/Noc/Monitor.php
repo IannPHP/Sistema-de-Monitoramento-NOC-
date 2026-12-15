@@ -72,6 +72,7 @@ class Monitor
             $seen[$d->id] = true;
             $fp = $d->fingerprint();
             if (! isset($this->runners[$d->id]) || $this->runners[$d->id]['fp'] !== $fp) {
+                isset($this->runners[$d->id]) && $this->runners[$d->id]['runner']->close();
                 $runner = match ($d->type) {
                     'mikrotik' => new MikrotikRunner($d, $this),
                     'hioso' => new HiosoRunner($d, $this),
@@ -89,7 +90,8 @@ class Monitor
             }
         }
         // equipamentos removidos ou desativados
-        foreach (array_diff_key($this->runners, $seen) as $id => $_) {
+        foreach (array_diff_key($this->runners, $seen) as $id => $r) {
+            $r['runner']->close();
             unset($this->runners[$id]);
         }
         $alerts = [];

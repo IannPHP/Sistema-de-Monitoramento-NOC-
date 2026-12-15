@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel NOC · {{ config('noc.client_name') }}</title>
+<link rel="icon" href="/noc/brand/icone-branco.png">
+<link rel="stylesheet" href="/noc/uPlot.min.css">
+<link rel="stylesheet" href="/noc/style.css?v={{ filemtime(public_path('noc/style.css')) }}">
+</head>
+<body>
+<header>
+  <img class="logo" src="/noc/brand/codexbox-branco.png" alt="CODEXBOX">
+  <div class="sep"></div>
+  <div class="title"><b>Painel NOC</b><span id="client">{{ config('noc.client_name') }}</span></div>
+  <img class="dw" src="/noc/brand/dw-telecom.jpg" alt="DW Telecom">
+  <div class="grow"></div>
+  <div class="ranges" id="ranges">
+    <button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" class="on">24h</button>
+    <button data-r="7d">7 dias</button><button data-r="30d">30 dias</button>
+  </div>
+  <div class="live"><span class="dot" id="dot"></span><span id="updated">conectando…</span></div>
+  <form method="post" action="{{ route('logout') }}" style="margin:0">@csrf<button class="btn-ghost" type="submit" title="{{ auth()->user()->email }}">Sair</button></form>
+</header>
+
+<main>
+  <div class="banner demo" id="demo">Modo demonstração: os números abaixo são simulados. Ao ligar a RB e a OLT, o painel passa a mostrar os dados reais.</div>
+  <div class="banner" id="alert"></div>
+
+  <section class="tiles">
+    <div class="tile">
+      <div class="label">Link <span id="wanif">ether1</span></div>
+      <div><span class="status unk" id="wanstatus">—</span></div>
+      <div class="sub" id="wanlink">—</div>
+    </div>
+    <div class="tile">
+      <div class="label"><span class="sw" style="background:var(--down)"></span>Download agora</div>
+      <div class="value num" id="rx">—</div>
+      <div class="meter"><i id="rxbar" style="width:0"></i></div>
+      <div class="sub" id="rxpct">— da capacidade</div>
+    </div>
+    <div class="tile">
+      <div class="label"><span class="sw" style="background:var(--up)"></span>Upload agora</div>
+      <div class="value num" id="tx">—</div>
+      <div class="sub" id="peak">Pico hoje: —</div>
+    </div>
+    <div class="tile">
+      <div class="label">Consumo hoje</div>
+      <div class="value num" id="today">—</div>
+      <div class="sub" id="todaysub">↓ — · ↑ —</div>
+    </div>
+    <div class="tile">
+      <div class="label">PPPoE online</div>
+      <div class="value num" id="pppoe">—</div>
+      <div class="sub" id="pppoesub">clientes conectados</div>
+    </div>
+    <div class="tile">
+      <div class="label" id="oltlabel">OLT</div>
+      <div><span class="status unk" id="oltstatus">—</span></div>
+      <div class="sub" id="oltsub">—</div>
+    </div>
+    <div class="tile">
+      <div class="label">RB · CPU</div>
+      <div class="value num" id="cpu">—</div>
+      <div class="sub" id="rbsub">—</div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="panel span-12">
+      <h2>Tráfego do link <span id="wanif2">ether1</span>
+        <span class="legend"><span><i style="background:var(--down)"></i>Download (entrada)</span><span><i style="background:var(--up)"></i>Upload (saída)</span></span>
+        <span class="hint right" id="wanhint"></span></h2>
+      <div class="chart tall" id="c-wan"></div>
+    </div>
+
+    <div class="panel span-6">
+      <h2>Clientes PPPoE online <span class="hint">sessões ativas na RB</span></h2>
+      <div class="chart" id="c-pppoe"></div>
+    </div>
+    <div class="panel span-6">
+      <h2>Tráfego da OLT
+        <span class="legend"><span><i style="background:var(--down)"></i>Download</span><span><i style="background:var(--up)"></i>Upload</span></span>
+        <span class="hint right" id="oltsrc"></span></h2>
+      <div class="chart" id="c-olt"></div>
+    </div>
+
+    <div class="panel span-8">
+      <h2>Consumo diário do link <span class="hint">últimos 30 dias</span>
+        <span class="legend"><span><i style="background:var(--down)"></i>Download</span><span><i style="background:var(--up)"></i>Upload</span></span>
+        <span class="hint right num" id="monthtotal"></span></h2>
+      <div class="chart" id="c-usage"></div>
+    </div>
+    <div class="panel span-4">
+      <h2 id="oltname">OLT</h2>
+      <dl class="kv" id="oltkv"><dt>Status</dt><dd>—</dd></dl>
+      <table class="pons" style="margin-top:14px">
+        <thead><tr><th>PON</th><th class="r">Online</th><th class="r">Offline</th><th class="r">Sinal médio</th><th class="r">Pior sinal</th></tr></thead>
+        <tbody id="pons"></tbody>
+      </table>
+    </div>
+
+    <div class="panel span-8">
+      <h2>Clientes PPPoE <span class="hint" id="pppoecount"></span>
+        <span class="tools right"><input type="search" id="q" placeholder="Buscar usuário, IP ou MAC"></span></h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr>
+            <th data-k="user">Usuário</th><th data-k="address">IP</th><th data-k="mac">MAC</th>
+            <th data-k="uptime_s" class="r">Conectado há</th>
+            <th data-k="down_bps" class="r sorted">Download</th><th data-k="up_bps" class="r">Upload</th>
+            <th data-k="today_down_bytes" class="r">Consumo hoje</th>
+          </tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <button class="more" id="more">Mostrar todos</button>
+    </div>
+    <div class="panel span-4">
+      <h2>Eventos e alertas</h2>
+      <ul class="events" id="events"></ul>
+    </div>
+
+    <div class="panel span-6">
+      <h2>Sinal das ONUs <span class="hint">piores primeiro · alerta abaixo de <span id="weaklimit">-27</span> dBm</span>
+        <span class="tools right"><input type="search" id="qonu" placeholder="Buscar ONU, MAC ou nome" style="width:190px"></span></h2>
+      <div class="tablewrap" style="max-height:330px">
+        <table>
+          <thead><tr><th>ONU</th><th>Nome</th><th>MAC</th><th>Status</th><th class="r">Sinal RX</th></tr></thead>
+          <tbody id="onus"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel span-6">
+      <h2>ONUs online na OLT</h2>
+      <div class="chart" id="c-onu"></div>
+    </div>
+
+    <div class="panel span-6">
+      <h2>Latência até a OLT <span class="hint">ping (ms)</span></h2>
+      <div class="chart" id="c-ping" style="min-height:180px"></div>
+    </div>
+    <div class="panel span-6">
+      <h2>Roteador (RB) <span class="hint" id="rbname"></span>
+        <span class="legend"><span><i style="background:var(--down)"></i>CPU %</span><span><i style="background:#9887ef"></i>Memória %</span></span></h2>
+      <div class="chart" id="c-rb" style="min-height:180px"></div>
+    </div>
+  </section>
+</main>
+<footer>Monitoramento 24h por <img src="/noc/brand/codexbox-branco.png" alt="CODEXBOX"></footer>
+
+<script src="/noc/uPlot.iife.min.js"></script>
+<script src="/noc/app.js?v={{ filemtime(public_path('noc/app.js')) }}"></script>
+</body>
+</html>

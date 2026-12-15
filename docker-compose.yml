@@ -1,0 +1,33 @@
+# Painel NOC · CODEXBOX
+#   docker compose up -d --build      sobe tudo
+#   docker compose logs -f coletor    acompanha a coleta
+services:
+  app:
+    build: .
+    image: codexbox/painel-noc:latest
+    env_file: .env
+    environment:
+      NOC_ROLE: app
+    ports:
+      - "${NOC_HTTP_PORT:-8080}:80"
+    volumes:
+      - noc-data:/app/database/data
+    restart: unless-stopped
+
+  coletor:
+    image: codexbox/painel-noc:latest
+    pull_policy: never
+    env_file: .env
+    environment:
+      NOC_ROLE: coletor
+    command: ["php", "artisan", "noc:coletar"]
+    volumes:
+      - noc-data:/app/database/data
+    depends_on:
+      - app
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+volumes:
+  noc-data:

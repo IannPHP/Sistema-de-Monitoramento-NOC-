@@ -1,0 +1,344 @@
+/* Painel NOC · CODEXBOX — front-end (JS puro + uPlot) */
+(function () {
+  "use strict";
+
+  const css = getComputedStyle(document.documentElement);
+  const C = {
+    down: css.getPropertyValue("--down").trim(),
+    up: css.getPropertyValue("--up").trim(),
+    violet: "#9887ef",
+    grid: "#1c232e",
+    axis: "#8d97a6",
+  };
+
+  // ---------------------------------------------------------------- dados
+  // window.API pode ser trocado (prévia/demonstração). Padrão: backend Laravel.
+  const API = window.API || {
+    async get(path) {
+      const r = await fetch("api/" + path, { headers: { Accept: "application/json" }, credentials: "same-origin" });
+      if (r.status === 401 || r.status === 419) { location.href = "login"; throw new Error("sessão expirada"); }
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    },
+  };
+
+  // ---------------------------------------------------------------- formatos
+  const $ = (id) => document.getElementById(id);
+  const nf1 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const nf0 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
+
+  function bps(v, html) {
+    if (v == null || isNaN(v)) return "—";
+    const u = [["Gbps", 1e9], ["Mbps", 1e6], ["Kbps", 1e3]].find(([, d]) => Math.abs(v) >= d) || ["bps", 1];
+    const n = v / u[1];
+    const s = n >= 100 ? nf0.format(n) : nf1.format(n);
+    return html ? `${s}<small>${u[0]}</small>` : `${s} ${u[0]}`;
+  }
+  function bytes(v, html) {
+    if (v == null || isNaN(v)) return "—";
+    const u = [["TB", 1e12], ["GB", 1e9], ["MB", 1e6], ["KB", 1e3]].find(([, d]) => v >= d) || ["B", 1];
+    const n = v / u[1];
+    const s = n >= 100 ? nf0.format(n) : nf1.format(n);
+    return html ? `${s}<small>${u[0]}</small>` : `${s} ${u[0]}`;
+  }
+  function dur(s) {
+    if (s == null) return "—";
+    const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    if (d) return `${d}d ${h}h`;
+    if (h) return `${h}h ${m}min`;
+    return `${m}min`;
+  }
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const timeFmt = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const dayFmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" });
+  const fullFmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  function sigClass(dbm, weak) { return dbm == null ? "" : dbm < weak ? "bad" : dbm < weak + 3 ? "mid" : "good"; }
+
+  // ---------------------------------------------------------------- estado
+  let range = localStorage.getItem("noc.range") || "24h";
+  let weakDbm = -27;
+  const charts = {};
+
+  document.querySelectorAll("#ranges button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.r === range);
+    b.onclick = () => {
+      range = b.dataset.r;
+      localStorage.setItem("noc.range", range);
+      document.querySelectorAll("#ranges button").forEach((x) => x.classList.toggle("on", x === b));
+      loadSeries();
+    };
+  });
+
+  // ---------------------------------------------------------------- gráficos
+  function tooltipPlugin(fmt) {
+    let tip;
+    return {
+      hooks: {
+        init(u) {
+          tip = document.createElement("div");
+          tip.className = "tip";
+          u.over.appendChild(tip);
+          u.over.addEventListener("mouseleave", () => (tip.style.display = "none"));
+          u.over.addEventListener("mouseenter", () => (tip.style.display = "block"));
+        },
+        setCursor(u) {
+          const i = u.cursor.idx;
+          if (i == null) { tip.style.display = "none"; return; }
+          const ts = u.data[0][i];
+          let rows = "";
+          for (let s = 1; s < u.series.length; s++) {
+            const sr = u.series[s];
+            if (!sr.show) continue;
+            rows += `<div class="r"><span><i style="background:${sr._color}"></i>${esc(sr.label)}</span><b class="num">${fmt(u.data[s][i])}</b></div>`;
+          }
+          tip.innerHTML = `<div class="t">${range === "30d" && u._daily ? dayFmt.format(ts * 1000) : fullFmt.format(ts * 1000)}</div>${rows}`;
+          tip.style.display = "block";
+          const left = u.cursor.left, w = tip.offsetWidth;
+          tip.style.left = (left + w + 24 > u.over.clientWidth ? left - w - 12 : left + 12) + "px";
+          tip.style.top = Math.max(0, u.cursor.top - 20) + "px";
+        },
+      },
+    };
+  }
+
+  function makeChart(el, series, fmt, opts = {}) {
+    const box = $(el);
+    const height = opts.height || box.clientHeight || 220;
+    const o = {
+      width: box.clientWidth,
+      height,
+      padding: [8, 8, 0, 0],
+      cursor: { points: { size: 8, width: 2, stroke: "#0b0f15" }, y: false, drag: { x: false } },
+      legend: { show: false },
+      scales: { x: { time: true }, y: { range: (u, min, max) => [opts.yMin ?? 0, max ? max * 1.12 : 1] } },
+      axes: [
+        { stroke: C.axis, grid: { stroke: C.grid, width: 1 }, ticks: { show: false }, font: "11px system-ui",
+          values: opts.xValues || ((u, v) => {
+            const span = u.scales.x.max - u.scales.x.min;
+            return v.map((t) => (span > 3 * 86400 ? dayFmt : timeFmt).format(t * 1000));
+          }) },
+        { stroke: C.axis, grid: { stroke: C.grid, width: 1 }, ticks: { show: false }, font: "11px system-ui",
+          size: 70, values: (u, v) => v.map((x) => fmt(x)) },
+      ],
+      series: [{}].concat(series.map((s) => ({
+        label: s.label,
+        stroke: s.color,
+        _color: s.color,
+        width: 2,
+        fill: s.fill === false ? undefined : s.color + "22",
+        points: { show: false },
+        spanGaps: false,
+        paths: opts.bars ? uPlot.paths.bars({ size: [0.7, 40], gap: 2, align: s.align || 0 }) : undefined,
+      }))),
+      plugins: [tooltipPlugin(fmt)],
+    };
+    if (opts.bars) o.series.forEach((s, i) => { if (i) { s.fill = s.stroke; } });
+    box.innerHTML = "";
+    const u = new uPlot(o, [[]].concat(series.map(() => [])), box);
+    u._daily = !!opts.daily;
+    charts[el] = u;
+    return u;
+  }
+
+  function initCharts() {
+    makeChart("c-wan", [{ label: "Download", color: C.down }, { label: "Upload", color: C.up }], (v) => bps(v), { height: 300 });
+    makeChart("c-pppoe", [{ label: "Online", color: C.down }], (v) => (v == null ? "—" : nf0.format(v)), { yMin: null });
+    makeChart("c-olt", [{ label: "Download", color: C.down }, { label: "Upload", color: C.up }], (v) => bps(v));
+    makeChart("c-onu", [{ label: "ONUs online", color: C.down }], (v) => (v == null ? "—" : nf0.format(v)), { yMin: null });
+    makeChart("c-ping", [{ label: "Ping", color: C.down }], (v) => (v == null ? "—" : nf1.format(v) + " ms"), { height: 180 });
+    makeChart("c-rb", [{ label: "CPU", color: C.down, fill: false }, { label: "Memória", color: C.violet, fill: false }],
+      (v) => (v == null ? "—" : nf0.format(v) + "%"), { height: 180 });
+    makeChart("c-usage", [{ label: "Download", color: C.down, align: -1 }, { label: "Upload", color: C.up, align: 1 }],
+      (v) => bytes(v), { bars: true, daily: true, xValues: (u, v) => v.map((t) => dayFmt.format(t * 1000)) });
+    // gráficos de PPPoE e ONUs: eixo y livre (não começa em zero)
+    ["c-pppoe", "c-onu"].forEach((id) => {
+      charts[id].scales.y.range = (u, min, max) => {
+        const pad = Math.max(5, (max - min) * 0.15);
+        return [Math.max(0, Math.floor(min - pad)), Math.ceil(max + pad)];
+      };
+    });
+  }
+
+  let resizeT;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeT);
+    resizeT = setTimeout(() => Object.entries(charts).forEach(([id, u]) => u.setSize({ width: $(id).clientWidth, height: u.height })), 150);
+  });
+
+  // ---------------------------------------------------------------- cargas
+  async function loadSeries() {
+    const groups = { wan: "c-wan", pppoe: "c-pppoe", olt: "c-olt", onu: "c-onu", ping: "c-ping", rb: "c-rb" };
+    await Promise.all(Object.entries(groups).map(async ([g, el]) => {
+      try {
+        const r = await API.get(`series?group=${g}&range=${range}`);
+        charts[el].setData([r.ts].concat(r.series));
+      } catch (e) { console.warn("série", g, e); }
+    }));
+  }
+
+  async function loadUsage() {
+    try {
+      const rows = await API.get("usage?days=30");
+      const ts = rows.map((r) => Date.parse(r.day + "T12:00:00") / 1000);
+      charts["c-usage"].setData([ts, rows.map((r) => r.rx_bytes), rows.map((r) => r.tx_bytes)]);
+      const month = new Date().toISOString().slice(0, 7);
+      const tot = rows.filter((r) => r.day.startsWith(month)).reduce((a, r) => a + (r.rx_bytes || 0) + (r.tx_bytes || 0), 0);
+      $("monthtotal").textContent = "No mês: " + bytes(tot);
+    } catch (e) { console.warn("consumo", e); }
+  }
+
+  function setStatus(el, ok, txt) {
+    el.className = "status " + (ok == null ? "unk" : ok ? "ok" : "down");
+    el.textContent = txt;
+  }
+
+  async function loadOverview() {
+    let o;
+    try { o = await API.get("overview"); } catch (e) {
+      $("dot").classList.add("stale");
+      $("updated").textContent = "sem conexão com o servidor";
+      return;
+    }
+    document.title = `Painel NOC · ${o.client}`;
+    $("client").textContent = o.client;
+    $("demo").classList.toggle("show", !!o.demo);
+    weakDbm = o.olt?.weak_dbm ?? weakDbm;
+    $("weaklimit").textContent = weakDbm;
+
+    const w = o.wan || {};
+    $("wanif").textContent = w.interface; $("wanif2").textContent = w.interface;
+    setStatus($("wanstatus"), w.up, w.up == null ? "Sem dados" : w.up ? "No ar" : "Caído");
+    $("wanlink").textContent = [w.link_rate && `Negociado em ${w.link_rate}`, w.capacity_bps && `Contratado ${bps(w.capacity_bps)}`].filter(Boolean).join(" · ") || "—";
+    $("rx").innerHTML = bps(w.rx_bps, true);
+    $("tx").innerHTML = bps(w.tx_bps, true);
+    const pct = w.capacity_bps && w.rx_bps != null ? Math.min(100, (w.rx_bps / w.capacity_bps) * 100) : null;
+    $("rxbar").style.width = (pct ?? 0) + "%";
+    $("rxbar").style.background = pct >= 90 ? "var(--crit)" : pct >= 75 ? "var(--warn)" : "var(--down)";
+    $("rxpct").textContent = pct == null ? "— da capacidade" : `${nf0.format(pct)}% da capacidade`;
+    $("peak").textContent = "Pico de download hoje: " + bps(w.peak_today_bps);
+    $("today").innerHTML = bytes((w.today_rx_bytes || 0) + (w.today_tx_bytes || 0), true);
+    $("todaysub").textContent = `↓ ${bytes(w.today_rx_bytes)} · ↑ ${bytes(w.today_tx_bytes)}`;
+    $("wanhint").textContent = w.capacity_bps ? `capacidade ${bps(w.capacity_bps)}` : "";
+
+    $("pppoe").textContent = o.pppoe?.count == null ? "—" : nf0.format(o.pppoe.count);
+
+    const olt = o.olt;
+    if (olt) {
+      $("oltlabel").textContent = olt.name;
+      $("oltname").textContent = olt.name + (olt.model ? ` · ${olt.model}` : "");
+      setStatus($("oltstatus"), olt.up, olt.up ? "Online" : "Sem resposta");
+      $("oltsub").textContent = `${olt.onu_online ?? "—"}/${olt.onu_total ?? "—"} ONUs online · ping ${olt.ping_ms == null ? "—" : nf1.format(olt.ping_ms) + " ms"}`;
+      const kv = [
+        ["Status", olt.up ? "Online" : "Sem resposta"],
+        ["Endereço", olt.host],
+        ["ONUs online", `${olt.onu_online ?? "—"} de ${olt.onu_total ?? "—"}`],
+        ["ONUs com sinal fraco", olt.onu_weak ?? "—"],
+        ["Temperatura", olt.temp_c == null ? "—" : nf1.format(olt.temp_c) + " °C"],
+        ["Latência", olt.ping_ms == null ? "—" : nf1.format(olt.ping_ms) + " ms"],
+        ["Última leitura via Telnet", olt.telnet_age == null ? "—" : `há ${dur(olt.telnet_age) === "0min" ? "menos de 1 min" : dur(olt.telnet_age)}`],
+      ];
+      $("oltkv").innerHTML = kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd class="num">${esc(v)}</dd>`).join("");
+      $("pons").innerHTML = (olt.pons || []).map((p) => `<tr><td>PON ${esc(p.pon)}</td><td class="r num">${p.online}</td>
+        <td class="r num">${p.offline ? `<span class="pill off">${p.offline}</span>` : "0"}</td>
+        <td class="r num"><span class="sig ${sigClass(p.avg_rx, weakDbm)}">${p.avg_rx == null ? "—" : nf1.format(p.avg_rx)}</span></td>
+        <td class="r num"><span class="sig ${sigClass(p.worst_rx, weakDbm)}">${p.worst_rx == null ? "—" : nf1.format(p.worst_rx)}</span></td></tr>`).join("");
+    } else {
+      setStatus($("oltstatus"), null, "Não configurada");
+    }
+    $("oltsrc").textContent = o.olt_traffic?.source ? "medido na porta da RB ligada à OLT" : "";
+
+    const rb = o.rb;
+    if (rb) {
+      $("cpu").innerHTML = rb.cpu == null ? "—" : `${nf0.format(rb.cpu)}<small>%</small>`;
+      $("rbsub").textContent = `Mem. ${rb.mem_pct == null ? "—" : nf0.format(rb.mem_pct) + "%"} · ligada há ${dur(rb.uptime_s)}`;
+      $("rbname").textContent = [rb.identity, rb.board, rb.version && "RouterOS " + rb.version].filter(Boolean).join(" · ");
+    }
+
+    const al = (o.alerts || []);
+    $("alert").classList.toggle("show", al.length > 0);
+    $("alert").innerHTML = al.map((a) => `⚠ ${esc(a.source)}: ${esc(a.message)}`).join("<br>");
+
+    const stale = o.age != null && o.age > o.poll_seconds * 4;
+    $("dot").classList.toggle("stale", stale);
+    $("updated").textContent = (stale ? "dados atrasados · " : "ao vivo · ") + timeFmt.format(new Date());
+  }
+
+  // ---- tabela PPPoE
+  let sessions = [], sortKey = "down_bps", sortDir = -1, showAll = false;
+  document.querySelectorAll("th[data-k]").forEach((th) => {
+    th.onclick = () => {
+      const k = th.dataset.k;
+      sortDir = sortKey === k ? -sortDir : (["user", "address", "mac"].includes(k) ? 1 : -1);
+      sortKey = k;
+      document.querySelectorAll("th[data-k]").forEach((x) => x.classList.toggle("sorted", x === th));
+      renderSessions();
+    };
+  });
+  $("q").oninput = renderSessions;
+  $("more").onclick = () => { showAll = !showAll; renderSessions(); };
+
+  function renderSessions() {
+    const q = $("q").value.trim().toLowerCase();
+    let rows = sessions.filter((s) => !q || [s.user, s.address, s.mac].some((v) => String(v || "").toLowerCase().includes(q)));
+    rows.sort((a, b) => {
+      const x = a[sortKey], y = b[sortKey];
+      if (x == null) return 1; if (y == null) return -1;
+      return (typeof x === "string" ? x.localeCompare(y) : x - y) * sortDir;
+    });
+    const total = rows.length;
+    if (!showAll) rows = rows.slice(0, 50);
+    const max = Math.max(1, ...sessions.map((s) => s.down_bps || 0));
+    $("tbody").innerHTML = rows.map((s) => `<tr>
+      <td>${esc(s.user)}</td><td class="num">${esc(s.address)}</td><td class="num">${esc(s.mac)}</td>
+      <td class="r num">${dur(s.uptime_s)}</td>
+      <td class="r num"><span class="bar" style="width:${Math.round(((s.down_bps || 0) / max) * 60)}px"></span>${bps(s.down_bps)}</td>
+      <td class="r num">${bps(s.up_bps)}</td>
+      <td class="r num">${bytes((s.today_down_bytes || 0) + (s.today_up_bytes || 0))}</td></tr>`).join("") ||
+      `<tr><td colspan="7" class="empty">Nenhum cliente encontrado</td></tr>`;
+    $("pppoecount").textContent = q ? `${total} encontrados` : `${sessions.length} conectados`;
+    $("more").style.display = total > 50 ? "" : "none";
+    $("more").textContent = showAll ? "Mostrar só os 50 maiores" : `Mostrar todos (${total})`;
+  }
+
+  async function loadSessions() {
+    try { sessions = (await API.get("pppoe")).sessions || []; renderSessions(); } catch (e) { console.warn("pppoe", e); }
+  }
+
+  // ---- ONUs
+  let onus = [];
+  $("qonu").oninput = renderOnus;
+  function renderOnus() {
+    const q = $("qonu").value.trim().toLowerCase();
+    const rows = onus.filter((o) => !q || [o.id, o.mac, o.name].some((v) => String(v || "").toLowerCase().includes(q)))
+      .sort((a, b) => (a.online === b.online ? (a.rx_dbm ?? 0) - (b.rx_dbm ?? 0) : a.online ? 1 : -1))
+      .slice(0, 200);
+    $("onus").innerHTML = rows.map((o) => `<tr><td class="num">${esc(o.id)}</td><td>${esc(o.name || "—")}</td><td class="num">${esc(o.mac)}</td>
+      <td><span class="pill ${o.online ? "on" : "off"}">${o.online ? "Online" : "Offline"}</span></td>
+      <td class="r num"><span class="sig ${sigClass(o.rx_dbm, weakDbm)}">${o.rx_dbm == null ? "—" : nf1.format(o.rx_dbm) + " dBm"}</span></td></tr>`).join("") ||
+      `<tr><td colspan="5" class="empty">Sem dados da OLT ainda</td></tr>`;
+  }
+  async function loadOnus() {
+    try { onus = await API.get("onus"); renderOnus(); } catch (e) { console.warn("onus", e); }
+  }
+
+  // ---- eventos
+  async function loadEvents() {
+    try {
+      const ev = await API.get("events?limit=80");
+      const lvName = { critico: "CRÍTICO", aviso: "AVISO", ok: "NORMAL", info: "INFO" };
+      $("events").innerHTML = ev.map((e) => `<li><time class="num">${fullFmt.format(e.ts * 1000)}</time>
+        <div><span class="lv ${esc(e.level)}">${lvName[e.level] || esc(e.level)}</span><span class="src">${esc(e.source)}</span>${esc(e.message)}</div></li>`).join("") ||
+        `<li class="empty">Nenhum evento registrado</li>`;
+    } catch (e) { console.warn("eventos", e); }
+  }
+
+  // ---------------------------------------------------------------- ciclo
+  initCharts();
+  const every = (fn, s) => { fn(); return setInterval(fn, s * 1000); };
+  every(loadOverview, 10);
+  every(loadSessions, 15);
+  every(loadEvents, 30);
+  every(loadOnus, 60);
+  every(loadUsage, 300);
+  every(loadSeries, 30);
+})();

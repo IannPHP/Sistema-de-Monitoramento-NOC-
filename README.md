@@ -35,7 +35,7 @@ docker compose up -d --build
 Crie seu login de administrador (vai pedir a senha duas vezes):
 
 ```bash
-docker compose exec app php artisan noc:usuario seu@email.com --nome="Iann"
+docker compose exec app php artisan noc:usuario seu@email.com --nome="Jose Ian"
 ```
 
 Abra **http://localhost:8081** e entre. Se essa porta também estiver ocupada, troque `NOC_HTTP_PORT` no `.env` e rode `docker compose up -d`.

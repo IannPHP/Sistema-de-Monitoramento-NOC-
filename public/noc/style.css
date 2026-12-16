@@ -164,3 +164,13 @@ footer img { height: 26px; vertical-align: middle; opacity: .8; margin-left: 4px
 .lv.atencao { background: rgba(255,200,89,.16); color: #ffd47a; }
 .lv.desastre { background: rgba(228,89,89,.22); color: #ff8b8c; }
 .lv.critico { background: rgba(233,118,89,.18); color: #ffa58c; }
+
+/* ping feito pela RB: situação atual de cada destino */
+.pingnow { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.pingnow:empty { display: none; }
+.pn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); padding: 3px 9px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid transparent; }
+.pn i { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+.pn b { color: var(--text, #e6ebf2); font-weight: 600; }
+.pn.ok { border-color: rgba(10,172,35,.35); }
+.pn.warn { border-color: rgba(255,200,89,.55); }
+.pn.down { border-color: rgba(228,89,89,.7); color: #ff8b8c; }

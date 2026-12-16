@@ -13,7 +13,14 @@ class MikrotikRunner extends Runner
 
     private ?array $prevUsers = null;
 
-    private ?int $prevCount = null;
+    /** contagem de PPPoE das últimas coletas: [[ts, sessões], ...] */
+    private array $history = [];
+
+    /** coletas seguidas acima/abaixo do limite, por alvo de ping: alvo => [perda, latência] */
+    private array $pingHits = [];
+
+    /** janela usada para achar o "antes" da queda em massa (a queda pode vir em mais de uma coleta) */
+    private const DROP_WINDOW = 180;
 
     /** sessões antes de uma queda em massa ainda ativa */
     private ?array $dropBase = null;
@@ -65,13 +72,14 @@ class MikrotikRunner extends Runner
         $lim = config('noc.alerts.wan_usage_pct');
         $this->flag('wan_full', $pct >= $lim, 'link_cheio', "Link acima de {$lim}% da capacidade", 'Consumo do link normalizado', 'link_cheio');
 
-        $this->sessions($r['sessions'], $now);
+        $this->sessions($r['sessions'], $now, $cfg);
+        $samples += $this->ping($r['ping'] ?? [], $cfg, $now);
         $this->usage($r, $now);
         Store::setState($this->key('rb'), $info, $now);
         $this->write($now, $samples);
     }
 
-    private function sessions(array $sessions, int $now): void
+    private function sessions(array $sessions, int $now, array $cfg): void
     {
         $names = array_column($sessions, 'user');
         if ($this->prevUsers !== null) {
@@ -86,22 +94,37 @@ class MikrotikRunner extends Runner
             }
         }
         $count = count($sessions);
-        // Queda em massa: compara com a coleta anterior. O alerta fica ativo até voltarem
-        // 80% das sessões de antes da queda (ou até 2 horas), para não avisar "voltou" à toa.
-        if ($this->dropBase === null && $this->prevCount) {
-            $drop = 100 * ($this->prevCount - $count) / $this->prevCount;
-            if ($this->prevCount >= 3 && $drop >= config('noc.alerts.pppoe_drop_pct')) {
-                $this->dropBase = ['count' => $this->prevCount, 'ts' => $now];
+        // Queda em massa: compara com o maior número de sessões dos últimos 3 minutos (pega também
+        // uma queda que vem aos poucos, em 2 ou 3 coletas). Precisa passar dos dois limites da RB:
+        // a porcentagem e o mínimo de clientes que caíram. O alerta fica ativo até voltarem 80%
+        // das sessões de antes da queda (ou até 2 horas), para não avisar "voltou" à toa.
+        $this->history = array_values(array_filter($this->history, fn ($h) => $now - $h[0] <= self::DROP_WINDOW));
+        $base = $this->history ? max(array_column($this->history, 1)) : null;
+        if ($this->dropBase === null && $base) {
+            $lost = $base - $count;
+            $drop = 100 * $lost / $base;
+            if ($base >= 3 && $lost >= max(1, $cfg['pppoe_drop_min']) && $drop >= $cfg['pppoe_drop_pct']) {
+                $this->dropBase = ['count' => $base, 'ts' => $now];
                 $this->flag('pppoe_drop', true, 'pppoe_queda',
-                    sprintf('Queda em massa de PPPoE: %d → %d sessões (%.0f%%)', $this->prevCount, $count, $drop), '', 'pppoe',
-                    ['Antes' => "{$this->prevCount} sessões", 'Agora' => "{$count} sessões", 'Queda' => sprintf('%.0f%%', $drop)]);
+                    sprintf('Queda em massa de PPPoE: %d → %d sessões (%d caíram, %.0f%%)', $base, $count, $lost, $drop), '', 'pppoe',
+                    ['Antes' => "{$base} sessões", 'Agora' => "{$count} sessões", 'Caíram' => "{$lost} clientes", 'Queda' => sprintf('%.0f%%', $drop)]);
+                $this->history = [];   // a próxima queda conta a partir daqui
             }
         } elseif ($this->dropBase !== null && ($count >= 0.8 * $this->dropBase['count'] || $now - $this->dropBase['ts'] > 7200)) {
             $this->flag('pppoe_drop', false, 'pppoe_queda', '', "Sessões PPPoE voltaram: {$count} online (antes da queda: {$this->dropBase['count']})", 'pppoe',
                 ['Antes da queda' => "{$this->dropBase['count']} sessões", 'Agora' => "{$count} sessões"]);
             $this->dropBase = null;
         }
-        $this->prevCount = $count;
+        $this->history[] = [$now, $count];
+
+        // Poucos clientes online: abaixo do mínimo configurado na RB (vazio = não confere)
+        if ($cfg['pppoe_min'] !== null && $cfg['pppoe_min'] > 0) {
+            $this->flag('pppoe_low', $count < $cfg['pppoe_min'], 'pppoe_baixo',
+                "Poucos clientes PPPoE online: {$count} (mínimo {$cfg['pppoe_min']})", "Clientes PPPoE online normalizados: {$count}", 'pppoe',
+                ['Online' => "{$count} sessões", 'Mínimo' => "{$cfg['pppoe_min']} sessões"]);
+        } elseif (isset($this->flags['pppoe_low'])) {
+            $this->flag('pppoe_low', false, 'pppoe_baixo', '', 'Alarme de mínimo de PPPoE desligado', 'pppoe');
+        }
 
         $day = (new \DateTime('@'.$now))->setTimezone(new \DateTimeZone(config('noc.timezone')))->format('Y-m-d');
         if ($this->usage['day'] !== $day) {
@@ -113,6 +136,71 @@ class MikrotikRunner extends Runner
         }
         Store::setState($this->key('sessions'), $sessions, $now);
         Store::setState($this->key('usage_today'), $this->usage, $now);
+    }
+
+    /**
+     * Ping feito pela própria RB: perda de pacotes e latência por alvo.
+     * Alarma na 2ª coleta seguida fora do limite e normaliza na 2ª seguida dentro (sem pisca-pisca).
+     *
+     * @return array métricas ping.<alvo>.loss e ping.<alvo>.rtt
+     */
+    private function ping(array $results, array $cfg, int $now): array
+    {
+        $samples = [];
+        $state = [];
+        foreach ($results as $t => $p) {
+            $k = self::pingKey($t);
+            $samples["ping.{$k}.loss"] = $p['loss'];
+            $samples["ping.{$k}.rtt"] = $p['rtt'];
+            $state[] = ['target' => $t, 'key' => $k] + $p;
+            if ($p['error'] !== null) {
+                // sem permissão ou sem leitura: não decide nada, só registra uma vez
+                if (($this->pingHits[$t]['err'] ?? null) !== $p['error']) {
+                    Store::addEvent('info', $this->device->name, "Ping da RB para {$t}: {$p['error']}");
+                }
+                $this->pingHits[$t]['err'] = $p['error'];
+
+                continue;
+            }
+            $h = ($this->pingHits[$t] ?? []) + ['loss' => 0, 'rtt' => 0, 'err' => null];
+            $h['err'] = null;
+            $lossBad = $p['loss'] !== null && $p['loss'] >= $cfg['ping_loss_pct'];
+            $rttBad = $cfg['ping_max_ms'] && $p['rtt'] !== null && $p['rtt'] > $cfg['ping_max_ms'];
+            // contador: positivo = coletas seguidas ruins, negativo = coletas seguidas boas
+            foreach (['loss' => $lossBad, 'rtt' => $rttBad] as $m => $bad) {
+                $h[$m] = $bad ? min(10, max(1, $h[$m] + 1)) : max(-10, min(-1, $h[$m] - 1));
+            }
+            $this->pingHits[$t] = $h;
+            $details = ['Destino' => $t, 'Perda' => $p['loss'] === null ? '—' : str_replace('.', ',', (string) $p['loss']).'%',
+                'Latência média' => $p['rtt'] === null ? '—' : number_format($p['rtt'], 1, ',', '').' ms',
+                'Pings' => "{$p['received']} de {$p['sent']} responderam"];
+            $lossOn = ($this->flags["ping_loss_{$k}"]['active'] ?? false) ? $h['loss'] > -2 : $h['loss'] >= 2;
+            $this->flag("ping_loss_{$k}", $lossOn, 'rb_ping_perda',
+                $p['loss'] >= 100 ? "Ping da RB para {$t}: sem resposta (100% de perda)" : "Ping da RB para {$t}: perda de pacotes de {$details['Perda']}",
+                "Ping da RB para {$t}: perda de pacotes normalizada ({$details['Perda']})", 'link', $details);
+            if ($cfg['ping_max_ms'] || isset($this->flags["ping_rtt_{$k}"])) {
+                $rttOn = $cfg['ping_max_ms'] && (($this->flags["ping_rtt_{$k}"]['active'] ?? false) ? $h['rtt'] > -2 : $h['rtt'] >= 2);
+                $this->flag("ping_rtt_{$k}", (bool) $rttOn, 'rb_ping_latencia',
+                    "Ping da RB para {$t}: latência alta ({$details['Latência média']}, limite ".(int) $cfg['ping_max_ms'].' ms)',
+                    "Ping da RB para {$t}: latência normalizada ({$details['Latência média']})", 'link', $details);
+            }
+        }
+        // alvo tirado da RB: fecha o alarme que tinha ficado aberto
+        $keys = array_column($state, 'key');
+        foreach ($this->flags as $fk => $f) {
+            if ($f['active'] && preg_match('/^ping_(loss|rtt)_(.+)$/', $fk, $m) && ! in_array($m[2], $keys, true)) {
+                $this->flag($fk, false, $f['rule'], '', 'Ping da RB: destino removido do monitoramento', 'link');
+            }
+        }
+        Store::setState($this->key('ping'), $state, $now);
+
+        return $samples;
+    }
+
+    /** Alvo do ping no nome da métrica (8.8.8.8 → 8_8_8_8). */
+    public static function pingKey(string $target): string
+    {
+        return preg_replace('/[^A-Za-z0-9]/', '_', $target);
     }
 
     /** Soma o consumo do link e de cada cliente no dia, para os relatórios. */

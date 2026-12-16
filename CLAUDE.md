@@ -6,7 +6,9 @@ Laravel 13 (PHP 8.4) + JS puro com uPlot, SQLite, Docker (FrankenPHP). Textos da
 ## Como funciona
 - Equipamentos em `noc_devices` (model `Device`, senhas com cast `encrypted`), cadastrados na Administração (`/admin`).
 - `php artisan noc:coletar` (container `coletor`) roda em loop: `Monitor.php` lê os equipamentos ativos a cada ciclo e chama um Runner por equipamento.
-  - RB MikroTik por SSH: `MikrotikRunner` + `MikrotikSsh.php` (script RouterOS que imprime linhas `RES|`, `IF|`, `PPP|`, `LINK|`).
+  - RB MikroTik por SSH: `MikrotikRunner` + `MikrotikSsh.php` (script RouterOS que imprime linhas `RES|`, `IF|`, `PPP|`, `PING|`/`PINGN|`/`PINGE|`, `LINK|`; `LINK|` sempre por último).
+  - Ping feito pela RB (opções `ping_targets`, até 3, `ping_count`, `ping_loss_pct`, `ping_max_ms`): métricas `ping.<alvo>.loss|rtt`, estado `ping`, regras `rb_ping_perda` e `rb_ping_latencia` (2 coletas seguidas). Precisa da policy `test` no grupo do usuário da RB.
+  - PPPoE: queda em massa contra o máximo dos últimos 3 min (`pppoe_drop_pct` e `pppoe_drop_min` por RB, regra `pppoe_queda`); mínimo online opcional (`pppoe_min`, regra `pppoe_baixo`).
   - OLT Hioso por Telnet: `HiosoRunner` + `HiosoOlt.php` + `Telnet.php`. Comandos por equipamento (padrões em `OLT_CMD_*`).
   - Host estilo Zabbix (tipo `host`): `HostRunner` roda as verificações de `noc_checks` (model `Check`) no intervalo de cada uma, via `CheckRunner`: ping, porta TCP, HTTP, interface por SNMP (`SnmpPort`) e valor SNMP por OID. SNMP v2c em PHP puro (`Snmp.php`, só GET/GETBULK); community = senha do host.
 - Alarmes: `Runner::flag()` com categoria (cada verificação de host escolhe a sua) (link, pppoe, porta, equipamento, link_cheio, outros) → `Monitor::notify()` → evento + Telegram + `Notifier` (e-mail `App\Mail\AlarmeMail`, view `emails/alarme.blade.php`) para os contatos de `noc_contacts` (Administração → Notificações). SMTP no `.env` (`MAIL_*`).

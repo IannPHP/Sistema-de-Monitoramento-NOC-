@@ -74,6 +74,44 @@
     </div>
   </section>
 
+  <section class="fs" data-type="mikrotik">
+    <h2>Ping feito pela RB <span class="hint">a própria RB pinga os destinos a cada coleta e o painel alarma perda de pacotes</span></h2>
+    <div class="row">
+      <div class="field"><label for="ping_targets">Destinos do ping <span class="hint">até 3, opcional</span></label>
+        <input id="ping_targets" name="ping_targets" value="{{ $o('ping_targets') }}" placeholder="Ex.: 8.8.8.8, 1.1.1.1">
+        <small>IP ou nome, separados por vírgula. Em branco = sem ping. O usuário da RB precisa da permissão "test".</small>
+      </div>
+      <div class="field"><label for="ping_count">Pings por coleta</label>
+        <input id="ping_count" name="ping_count" type="number" min="3" max="20" value="{{ $o('ping_count', 10) }}">
+        <small>Cada ping a cada 0,2 s (10 pings ≈ 2 s por destino).</small>
+      </div>
+      <div class="field"><label for="ping_loss_pct">Alarmar perda a partir de (%)</label>
+        <input id="ping_loss_pct" name="ping_loss_pct" type="number" min="1" max="100" step="any" value="{{ $o('ping_loss_pct', 20) }}">
+        <small>Precisa acontecer em 2 coletas seguidas.</small>
+      </div>
+      <div class="field"><label for="ping_max_ms">Alarmar latência acima de (ms) <span class="hint">opcional</span></label>
+        <input id="ping_max_ms" name="ping_max_ms" type="number" min="1" step="any" value="{{ $o('ping_max_ms') }}" placeholder="Ex.: 80">
+      </div>
+    </div>
+  </section>
+
+  <section class="fs" data-type="mikrotik">
+    <h2>Alarmes de PPPoE <span class="hint">queda em massa e mínimo de clientes online</span></h2>
+    <div class="row">
+      <div class="field"><label for="pppoe_drop_pct">Queda em massa: caiu pelo menos (%)</label>
+        <input id="pppoe_drop_pct" name="pppoe_drop_pct" type="number" min="1" max="100" step="any" value="{{ $o('pppoe_drop_pct', config('noc.alerts.pppoe_drop_pct')) }}">
+        <small>Comparado com o maior número de sessões dos últimos 3 minutos.</small>
+      </div>
+      <div class="field"><label for="pppoe_drop_min">… e pelo menos (clientes)</label>
+        <input id="pppoe_drop_min" name="pppoe_drop_min" type="number" min="1" value="{{ $o('pppoe_drop_min', 5) }}">
+        <small>Os dois limites precisam ser atingidos.</small>
+      </div>
+      <div class="field"><label for="pppoe_min">Alarmar se ficar abaixo de (clientes online) <span class="hint">opcional</span></label>
+        <input id="pppoe_min" name="pppoe_min" type="number" min="1" value="{{ $o('pppoe_min') }}" placeholder="Ex.: 50">
+      </div>
+    </div>
+  </section>
+
   <section class="fs" data-type="host">
     <h2>Verificações <span class="hint">o que o sistema confere neste host, cada uma no seu intervalo</span></h2>
     <div id="checks">

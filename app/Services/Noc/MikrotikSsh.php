@@ -14,8 +14,11 @@ use RuntimeException;
  *   ID|identidade
  *   IF|nome|rx-byte|tx-byte|running|id
  *   PPP|usuário|ip|mac|uptime|serviço
- *   LINK|status|velocidade
- * Funciona em RouterOS v6 e v7 com um usuário do grupo "read".
+ *   PING|alvo|tempo|status        (uma linha por resposta do ping feito pela própria RB)
+ *   PINGN|alvo|enviados|recebidos (RouterOS sem "as-value" no ping: só a contagem)
+ *   PINGE|alvo                    (a RB recusou o ping: falta a permissão "test" no grupo)
+ *   LINK|status|velocidade        (sempre a última linha)
+ * Funciona em RouterOS v6 e v7 com um usuário do grupo "read" (o ping precisa também de "test").
  */
 class MikrotikSsh
 {
@@ -37,8 +40,95 @@ class MikrotikSsh
             ':put ("ID|".[/system identity get name])',
             ':foreach i in=[/interface find] do={:put ("IF|".[/interface get $i name]."|".[/interface get $i rx-byte]."|".[/interface get $i tx-byte]."|".[/interface get $i running]."|".$i)}',
             ':foreach i in=[/ppp active find] do={:put ("PPP|".[/ppp active get $i name]."|".[/ppp active get $i address]."|".[/ppp active get $i caller-id]."|".[/ppp active get $i uptime]."|".[/ppp active get $i service])}',
+            ...$this->pingLines(),
             ':do {:local m [/interface ethernet monitor '.$wan.' once as-value]; :put ("LINK|".($m->"status")."|".($m->"rate"))} on-error={:put "LINK||"}',
         ]);
+    }
+
+    /**
+     * Ping feito pela própria RB para cada alvo. Só lê (o ping não muda nada na RB).
+     * Intervalo de 200 ms: 10 pings levam uns 2 segundos por alvo.
+     */
+    private function pingLines(): array
+    {
+        $n = $this->pingCount();
+        $out = [];
+        foreach ($this->cfg['ping_targets'] ?? [] as $t) {
+            $t = self::safeTarget($t);
+            $out[] = ':do {:foreach p in=[/ping '.$t.' count='.$n.' interval=200ms as-value] do={:put ("PING|'.$t.'|".($p->"time")."|".($p->"status"))}}'
+                .' on-error={:do {:local r [/ping '.$t.' count='.$n.' interval=200ms]; :put ("PINGN|'.$t.'|'.$n.'|".$r)} on-error={:put "PINGE|'.$t.'"}}';
+        }
+
+        return $out;
+    }
+
+    private function pingCount(): int
+    {
+        return max(3, min(20, (int) ($this->cfg['ping_count'] ?? 10)));
+    }
+
+    /** IPv4 ou nome de host simples (nada que vire comando no RouterOS). */
+    public static function safeTarget(string $t): string
+    {
+        $t = trim($t);
+        if (! preg_match('/^(\d{1,3}(\.\d{1,3}){3}|[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?)+)$/', $t)) {
+            throw new RuntimeException("Alvo de ping inválido: {$t}");
+        }
+
+        return $t;
+    }
+
+    /**
+     * Tempo do ping do RouterOS em ms: "12ms345us", "1s20ms", "345us" ou "00:00:00.012345".
+     */
+    public static function pingMs(string $s): ?float
+    {
+        $s = trim($s);
+        if ($s === '') {
+            return null;
+        }
+        if (preg_match('/^(\d+):(\d+):(\d+(?:\.\d+)?)$/', $s, $m)) {
+            return ($m[1] * 3600 + $m[2] * 60 + (float) $m[3]) * 1000;
+        }
+        if (! preg_match_all('/(\d+(?:\.\d+)?)(ms|us|s)/', $s, $m, PREG_SET_ORDER)) {
+            return is_numeric($s) ? (float) $s : null;
+        }
+        $ms = 0.0;
+        foreach ($m as [, $n, $u]) {
+            $ms += (float) $n * ['s' => 1000, 'ms' => 1, 'us' => 0.001][$u];
+        }
+
+        return $ms;
+    }
+
+    /**
+     * Junta as linhas de ping em perda (%) e latência média (ms) por alvo.
+     *
+     * @return array<string, array{sent: int, received: int, loss: ?float, rtt: ?float, error: ?string}>
+     */
+    public static function pingResults(array $lines, array $targets, int $count): array
+    {
+        $out = [];
+        foreach ($targets as $t) {
+            $l = $lines[$t] ?? null;
+            if (! $l) {
+                $out[$t] = ['sent' => 0, 'received' => 0, 'loss' => null, 'rtt' => null, 'error' => 'sem resposta do ping'];
+            } elseif ($l['error']) {
+                $out[$t] = ['sent' => 0, 'received' => 0, 'loss' => null, 'rtt' => null,
+                    'error' => 'a RB recusou o ping (falta a permissão "test" no grupo do usuário)'];
+            } elseif ($l['times'] !== null) {
+                $ok = array_values(array_filter($l['times'], fn ($x) => $x !== null));
+                $recv = min($count, count($ok));
+                $out[$t] = ['sent' => $count, 'received' => $recv, 'loss' => round(100 * ($count - $recv) / $count, 1),
+                    'rtt' => $ok ? round(array_sum($ok) / count($ok), 2) : null, 'error' => null];
+            } else {
+                $recv = max(0, min($l['sent'], $l['received']));
+                $out[$t] = ['sent' => $l['sent'], 'received' => $recv,
+                    'loss' => $l['sent'] ? round(100 * ($l['sent'] - $recv) / $l['sent'], 1) : null, 'rtt' => null, 'error' => null];
+            }
+        }
+
+        return $out;
     }
 
     private function safeName(string $name): string
@@ -112,6 +202,7 @@ class MikrotikSsh
         $ifaces = [];
         $ppp = [];
         $link = [];
+        $ping = [];
         foreach (preg_split('/\r?\n/', $raw) as $line) {
             $p = explode('|', trim($line));
             switch ($p[0]) {
@@ -132,13 +223,33 @@ class MikrotikSsh
                         $ppp[] = ['user' => $p[1], 'address' => $p[2], 'mac' => $p[3], 'uptime' => $p[4], 'service' => $p[5] ?? null];
                     }
                     break;
+                case 'PING':
+                    // resposta válida = tem tempo e não tem status (status = "timeout", "host unreachable"...)
+                    $t = $p[1] ?? '';
+                    $ping[$t] ??= ['times' => [], 'sent' => 0, 'received' => 0, 'error' => false];
+                    $ms = self::pingMs($p[2] ?? '');
+                    $ping[$t]['times'] ??= [];   // um PINGN antes deixou null
+                    $ping[$t]['times'][] = ($p[3] ?? '') === '' ? $ms : null;
+                    break;
+                case 'PINGN':
+                    $t = $p[1] ?? '';
+                    if (! isset($ping[$t]['times']) || ! $ping[$t]['times']) {
+                        $ping[$t] = ['times' => null, 'sent' => (int) ($p[2] ?? 0), 'received' => (int) ($p[3] ?? 0), 'error' => false];
+                    }
+                    break;
+                case 'PINGE':
+                    $t = $p[1] ?? '';
+                    if (! isset($ping[$t])) {
+                        $ping[$t] = ['times' => null, 'sent' => 0, 'received' => 0, 'error' => true];
+                    }
+                    break;
                 case 'LINK':
                     $link = ['status' => $p[1] ?? null, 'rate' => $p[2] ?? null];
                     break;
             }
         }
 
-        return compact('res', 'ident', 'ifaces', 'ppp', 'link');
+        return compact('res', 'ident', 'ifaces', 'ppp', 'link', 'ping');
     }
 
     public static function uptime(?string $s): ?int
@@ -216,6 +327,7 @@ class MikrotikSsh
 
         $this->prev = $d['ifaces'];
         $this->prevTs = $now;
+        $ping = self::pingResults($d['ping'], $this->cfg['ping_targets'] ?? [], $this->pingCount());
 
         $info = [
             'identity' => $d['ident'], 'board' => $res['board'] ?? null, 'version' => $res['version'] ?? null,
@@ -224,6 +336,6 @@ class MikrotikSsh
             'link_rate' => $d['link']['rate'] ?? null, 'link_status' => $d['link']['status'] ?? null,
         ];
 
-        return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions, 'dt' => $dt];
+        return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions, 'dt' => $dt, 'ping' => $ping];
     }
 }

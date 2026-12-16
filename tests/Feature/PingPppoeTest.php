@@ -1,0 +1,157 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Device;
+use App\Models\User;
+use App\Services\Noc\MikrotikRunner;
+use App\Services\Noc\MikrotikSsh;
+use App\Services\Noc\Monitor;
+use App\Services\Noc\Store;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** Ping feito pela RB (perda e latência) e alarmes de PPPoE (queda em massa e mínimo). */
+class PingPppoeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_le_as_linhas_de_ping_da_rb(): void
+    {
+        $raw = implode("\n", [
+            'PING|8.8.8.8|12ms500us|', 'PING|8.8.8.8|13ms500us|', 'PING|8.8.8.8||timeout', 'PING|8.8.8.8|00:00:00.014|',
+            'PINGN|1.1.1.1|10|7',
+            'PINGE|9.9.9.9',
+            'LINK|link-ok|1Gbps',
+        ]);
+        $p = MikrotikSsh::parse($raw);
+        $r = MikrotikSsh::pingResults($p['ping'], ['8.8.8.8', '1.1.1.1', '9.9.9.9', '4.4.4.4'], 4);
+
+        $this->assertSame(25.0, $r['8.8.8.8']['loss']);
+        $this->assertSame(3, $r['8.8.8.8']['received']);
+        $this->assertEqualsWithDelta(13.33, $r['8.8.8.8']['rtt'], 0.01);
+        $this->assertSame(30.0, $r['1.1.1.1']['loss']);      // só a contagem (sem as-value)
+        $this->assertStringContainsString('test', $r['9.9.9.9']['error']);   // sem permissão
+        $this->assertNotNull($r['4.4.4.4']['error']);        // nenhuma linha
+        $this->assertSame(1.0, MikrotikSsh::pingMs('1ms'));
+        $this->assertSame(1020.0, MikrotikSsh::pingMs('1s20ms'));
+        $this->assertEqualsWithDelta(0.345, MikrotikSsh::pingMs('345us'), 1e-9);
+    }
+
+    public function test_script_so_aceita_destino_valido(): void
+    {
+        $s = (new MikrotikSsh(['wan_interface' => 'ether2', 'ping_targets' => ['8.8.8.8'], 'ping_count' => 10]))->script();
+        $this->assertStringContainsString('/ping 8.8.8.8 count=10 interval=200ms as-value', $s);
+        $this->assertStringEndsWith('on-error={:put "LINK||"}', $s);   // LINK continua sendo a última linha
+
+        $this->expectException(\RuntimeException::class);
+        (new MikrotikSsh(['wan_interface' => 'ether2', 'ping_targets' => ['8.8.8.8;/system reboot']]))->script();
+    }
+
+    /** RB com coleta falsa: cada tick devolve o próximo resultado da fila. */
+    private function runner(Device $d, array &$queue): MikrotikRunner
+    {
+        $runner = new MikrotikRunner($d, new Monitor);
+        $fake = new class($d->mikrotikConfig(), $queue) extends MikrotikSsh
+        {
+            public function __construct(array $cfg, private array &$queue)
+            {
+                parent::__construct($cfg);
+            }
+
+            public function poll(): array
+            {
+                return array_shift($this->queue);
+            }
+        };
+        $prop = new \ReflectionProperty(MikrotikRunner::class, 'ssh');
+        $prop->setValue($runner, $fake);
+
+        return $runner;
+    }
+
+    private function coleta(int $clients, ?float $loss = 0, ?float $rtt = 10): array
+    {
+        $sessions = [];
+        for ($i = 0; $i < $clients; $i++) {
+            $sessions[] = ['user' => "cli{$i}", 'address' => '', 'mac' => '', 'uptime_s' => 1, 'service' => 'pppoe',
+                'down_bps' => null, 'up_bps' => null, 'down_bytes' => null, 'up_bytes' => null];
+        }
+
+        return [
+            'samples' => ['wan.up' => 1, 'wan.rx_bps' => 1e6, 'wan.tx_bps' => 1e5, 'wan.rx_bytes' => null, 'wan.tx_bytes' => null, 'pppoe.count' => $clients],
+            'info' => ['wan_up' => true], 'sessions' => $sessions, 'dt' => 15,
+            'ping' => ['8.8.8.8' => ['sent' => 10, 'received' => (int) round(10 - ($loss ?? 0) / 10), 'loss' => $loss, 'rtt' => $rtt, 'error' => null]],
+        ];
+    }
+
+    private function active(MikrotikRunner $r): array
+    {
+        return array_column($r->alerts(), 'level', 'key');
+    }
+
+    public function test_perda_de_pacote_alarma_na_segunda_coleta_e_normaliza(): void
+    {
+        $d = Device::create(['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22,
+            'options' => ['wan_interface' => 'ether2', 'ping_targets' => '8.8.8.8', 'ping_loss_pct' => 20, 'ping_max_ms' => 80]]);
+        $q = [$this->coleta(60, 30), $this->coleta(60, 40), $this->coleta(60, 0), $this->coleta(60, 0),
+            $this->coleta(60, 0, 120), $this->coleta(60, 0, 130)];
+        $r = $this->runner($d, $q);
+
+        $r->tick(1000);
+        $this->assertArrayNotHasKey('ping_loss_8_8_8_8', $this->active($r));   // 1 coleta só não alarma
+        $r->tick(1015);
+        $this->assertSame('critico', $this->active($r)['ping_loss_8_8_8_8']);
+        $r->tick(1030);
+        $this->assertArrayHasKey('ping_loss_8_8_8_8', $this->active($r));      // 1 boa ainda não fecha
+        $r->tick(1045);
+        $this->assertArrayNotHasKey('ping_loss_8_8_8_8', $this->active($r));
+        $r->tick(1060);
+        $r->tick(1075);
+        $this->assertSame('atencao', $this->active($r)['ping_rtt_8_8_8_8']);
+
+        $last = Store::latest([$d->key('ping.8_8_8_8.rtt')], PHP_INT_MAX);
+        $this->assertEquals(130, $last[$d->key('ping.8_8_8_8.rtt')]);
+        $this->assertTrue(\DB::table('noc_events')->where('message', 'like', '%perda de pacotes de 40%')->exists());
+    }
+
+    public function test_queda_em_massa_de_pppoe_usa_os_limites_da_rb(): void
+    {
+        $d = Device::create(['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22,
+            'options' => ['wan_interface' => 'ether2', 'pppoe_drop_pct' => 10, 'pppoe_drop_min' => 5, 'pppoe_min' => 40]]);
+        // 67 → 66 (só 1 caiu: não alarma) → 62 → 58 (queda aos poucos: 9 de 67 em 30 s) → volta
+        $q = [$this->coleta(67), $this->coleta(66), $this->coleta(62), $this->coleta(58), $this->coleta(60), $this->coleta(30)];
+        $r = $this->runner($d, $q);
+
+        $r->tick(1000);
+        $r->tick(1015);
+        $this->assertArrayNotHasKey('pppoe_drop', $this->active($r));
+        $r->tick(1030);
+        $this->assertArrayNotHasKey('pppoe_drop', $this->active($r));   // 5 de 67 = 7%: abaixo dos 10%
+        $r->tick(1045);
+        $this->assertSame('desastre', $this->active($r)['pppoe_drop']);
+        $r->tick(1060);
+        $this->assertArrayNotHasKey('pppoe_drop', $this->active($r));   // 60 ≥ 80% de 67
+        $r->tick(1075);
+        $this->assertSame('atencao', $this->active($r)['pppoe_low']);  // 30 abaixo do mínimo de 40
+    }
+
+    public function test_admin_salva_ping_e_limites_de_pppoe(): void
+    {
+        $u = User::factory()->create(['role' => 'admin']);
+        $d = Device::create(['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22, 'options' => ['wan_interface' => 'ether2']]);
+        $base = ['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 225, 'active' => 1, 'wan_interface' => 'ether2'];
+
+        $this->actingAs($u)->put("/admin/equipamentos/{$d->id}", $base + ['ping_targets' => '8.8.8.8; reboot'])
+            ->assertSessionHasErrors('ping_targets');
+        $this->actingAs($u)->put("/admin/equipamentos/{$d->id}", $base + ['ping_targets' => '8.8.8.8,1.1.1.1', 'ping_loss_pct' => 15,
+            'ping_max_ms' => 80, 'pppoe_drop_pct' => 8, 'pppoe_drop_min' => 4, 'pppoe_min' => 50])->assertSessionHasNoErrors();
+
+        $cfg = $d->fresh()->mikrotikConfig();
+        $this->assertSame(['8.8.8.8', '1.1.1.1'], $cfg['ping_targets']);
+        $this->assertSame(15.0, $cfg['ping_loss_pct']);
+        $this->assertSame(80.0, $cfg['ping_max_ms']);
+        $this->assertSame(4, $cfg['pppoe_drop_min']);
+        $this->assertSame(50, $cfg['pppoe_min']);
+    }
+}

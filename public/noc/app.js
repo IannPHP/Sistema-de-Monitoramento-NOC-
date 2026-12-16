@@ -161,6 +161,42 @@
     });
   }
 
+  // ping da RB: uma linha por destino (até 3), cores fixas por posição do destino
+  const pingColors = [C.down, C.up, C.violet];
+  let pingTargets = null;
+  function setPingTargets(list) {
+    list = list || [];
+    const key = list.join(",");
+    if (pingTargets === key) return;
+    pingTargets = key;
+    document.querySelectorAll(".rbping").forEach((el) => (el.hidden = !list.length));
+    if (!list.length) return;
+    const series = list.map((t, i) => ({ label: t, color: pingColors[i], fill: false }));
+    document.querySelectorAll(".rbping-legend").forEach((el) => {
+      el.innerHTML = list.map((t, i) => `<span><i style="background:${pingColors[i]}"></i>${esc(t)}</span>`).join("");
+    });
+    makeChart("c-rbloss", series, (v) => (v == null ? "—" : nf0.format(v) + "%"), { height: 180 });
+    charts["c-rbloss"].scales.y.range = (u, min, max) => [0, Math.max(10, Math.ceil((max || 0) * 1.15))];
+    makeChart("c-rbrtt", series, (v) => (v == null ? "—" : nf1.format(v) + " ms"), { height: 220 });
+    loadPingSeries();
+  }
+  async function loadPingSeries() {
+    if (!pingTargets) return;
+    await Promise.all([["rbloss", "c-rbloss"], ["rbrtt", "c-rbrtt"]].map(async ([g, el]) => {
+      try {
+        const r = await API.get(q(`series?group=${g}&range=${range}`));
+        if ((r.labels || []).join(",") === pingTargets && charts[el]) charts[el].setData([r.ts].concat(r.series));
+      } catch (e) { console.warn("série", g, e); }
+    }));
+  }
+  function renderPingNow(list) {
+    $("pingnow").innerHTML = (list || []).map((p, i) => {
+      const cls = p.error ? "unk" : p.loss >= 100 ? "down" : p.loss > 0 ? "warn" : "ok";
+      const txt = p.error ? "sem leitura" : `${nf1.format(p.loss)}% perda · ${p.rtt == null ? "—" : nf1.format(p.rtt) + " ms"}`;
+      return `<span class="pn ${cls}" title="${esc(p.error || `${p.received} de ${p.sent} responderam`)}"><i style="background:${pingColors[i] || C.axis}"></i><b>${esc(p.target)}</b> ${esc(txt)}</span>`;
+    }).join("");
+  }
+
   let resizeT;
   window.addEventListener("resize", () => {
     clearTimeout(resizeT);
@@ -176,6 +212,7 @@
         charts[el].setData([r.ts].concat(r.series));
       } catch (e) { console.warn("série", g, e); }
     }));
+    loadPingSeries();
   }
 
   async function loadUsage() {
@@ -240,6 +277,9 @@
     $("today").innerHTML = bytes((w.today_rx_bytes || 0) + (w.today_tx_bytes || 0), true);
     $("todaysub").textContent = `↓ ${bytes(w.today_rx_bytes)} · ↑ ${bytes(w.today_tx_bytes)}`;
     $("wanhint").textContent = w.capacity_bps ? `capacidade ${bps(w.capacity_bps)}` : "";
+
+    setPingTargets(o.rbping_targets);
+    renderPingNow(o.rbping);
 
     $("pppoe").textContent = o.pppoe?.count == null ? "—" : nf0.format(o.pppoe.count);
 

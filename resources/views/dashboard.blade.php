@@ -89,6 +89,18 @@
       <div class="chart" id="c-olt"></div>
     </div>
 
+    <div class="panel span-6 rbping" hidden>
+      <h2>Perda de pacotes <span class="hint">ping feito pela RB</span>
+        <span class="legend rbping-legend"></span></h2>
+      <div class="pingnow" id="pingnow"></div>
+      <div class="chart" id="c-rbloss" style="min-height:180px"></div>
+    </div>
+    <div class="panel span-6 rbping" hidden>
+      <h2>Latência <span class="hint">média dos pings da RB</span>
+        <span class="legend rbping-legend"></span></h2>
+      <div class="chart" id="c-rbrtt" style="min-height:220px"></div>
+    </div>
+
     <div class="panel span-8">
       <h2>Consumo diário do link <span class="hint">últimos 30 dias</span>
         <span class="legend"><span><i style="background:var(--down)"></i>Download</span><span><i style="background:var(--up)"></i>Upload</span></span>

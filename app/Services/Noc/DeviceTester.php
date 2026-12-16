@@ -63,6 +63,11 @@ class DeviceTester
         $wan = $cfg['wan_interface'];
         $fis = array_filter($p['ifaces'], fn ($i, $n) => ! str_starts_with($n, '<'), ARRAY_FILTER_USE_BOTH);
         uasort($fis, fn ($a, $b) => ($b['rx'] + $b['tx']) <=> ($a['rx'] + $a['tx']));
+        $pingRows = [];
+        foreach (MikrotikSsh::pingResults($p['ping'], $cfg['ping_targets'], max(3, min(20, $cfg['ping_count']))) as $t => $r) {
+            $pingRows[] = ["Ping da RB para {$t}", $r['error'] !== null ? 'Falhou: '.$r['error']
+                : "{$r['received']} de {$r['sent']} responderam · perda {$r['loss']}%".($r['rtt'] !== null ? ' · média '.number_format($r['rtt'], 1, ',', '').' ms' : '')];
+        }
         $table = [];
         foreach (array_slice($fis, 0, 8, true) as $n => $i) {
             $table[] = [$n, round($i['rx'] / 1e9, 1).' GB', round($i['tx'] / 1e9, 1).' GB', $i['running'] ? 'ativa' : 'parada'];
@@ -78,6 +83,7 @@ class DeviceTester
                 ["Porta do link ({$wan})", isset($p['ifaces'][$wan]) ? ($p['ifaces'][$wan]['running'] ? 'no ar' : 'SEM LINK') : 'NÃO ENCONTRADA'],
                 ['Velocidade negociada', (string) ($p['link']['rate'] ?? '-')],
                 ['Sessões PPPoE ativas', (string) count($p['ppp'])],
+                ...$pingRows,
             ],
             'table' => ['title' => 'Interfaces com mais tráfego (a do link costuma ser a primeira)',
                 'head' => ['Interface', 'Recebido', 'Enviado', 'Status'], 'rows' => $table],

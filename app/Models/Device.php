@@ -69,6 +69,15 @@ class Device extends Model
             'olt_interface' => $this->opt('olt_interface'),
             // logins PPPoE que não são clientes (ex.: o link que chega por PPPoE)
             'ppp_ignore' => self::list((string) $this->opt('ppp_ignore', '')),
+            // ping feito pela própria RB (vazio = desligado)
+            'ping_targets' => array_slice(self::list((string) $this->opt('ping_targets', '')), 0, 3),
+            'ping_count' => (int) $this->opt('ping_count', 10),
+            'ping_loss_pct' => (float) $this->opt('ping_loss_pct', 20),
+            'ping_max_ms' => $this->opt('ping_max_ms') !== null ? (float) $this->opt('ping_max_ms') : null,
+            // PPPoE: queda em massa e mínimo de clientes online
+            'pppoe_drop_pct' => (float) $this->opt('pppoe_drop_pct', config('noc.alerts.pppoe_drop_pct')),
+            'pppoe_drop_min' => (int) $this->opt('pppoe_drop_min', 5),
+            'pppoe_min' => $this->opt('pppoe_min') !== null ? (int) $this->opt('pppoe_min') : null,
         ];
     }
 

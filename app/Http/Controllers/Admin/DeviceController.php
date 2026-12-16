@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Check;
 use App\Models\Contact;
 use App\Models\Device;
+use App\Services\Noc\MikrotikSsh;
 use App\Services\Noc\DeviceTester;
 use App\Services\Noc\Store;
 use Illuminate\Http\Request;
@@ -159,6 +160,25 @@ class DeviceController extends Controller
             'wan_capacity_mbps' => 'nullable|numeric|min:1|max:400000',
             'olt_interface' => $iface,
             'ppp_ignore' => ['nullable', 'string', 'max:500', 'regex:/^[^|<>]*$/'],
+            'ping_targets' => ['nullable', 'string', 'max:200', function ($attr, $val, $fail) {
+                $list = Device::list((string) $val);
+                if (count($list) > 3) {
+                    $fail('Use no máximo 3 destinos de ping.');
+                }
+                foreach ($list as $t) {
+                    try {
+                        MikrotikSsh::safeTarget($t);
+                    } catch (\RuntimeException) {
+                        $fail("Destino de ping inválido: {$t}. Use IP ou nome (ex.: 8.8.8.8, 1.1.1.1).");
+                    }
+                }
+            }],
+            'ping_count' => 'nullable|integer|between:3,20',
+            'ping_loss_pct' => 'nullable|numeric|between:1,100',
+            'ping_max_ms' => 'nullable|numeric|between:1,5000',
+            'pppoe_drop_pct' => 'nullable|numeric|between:1,100',
+            'pppoe_drop_min' => 'nullable|integer|between:1,100000',
+            'pppoe_min' => 'nullable|integer|between:1,100000',
             'pons' => ['nullable', 'regex:/^[0-9\/ ,]+$/'],
             'poll_seconds' => 'nullable|integer|between:30,3600',
             'weak_dbm' => 'nullable|numeric|between:-45,-5',
@@ -188,7 +208,14 @@ class DeviceController extends Controller
             default => $v['type'] === 'mikrotik'
             ? ['wan_interface' => $v['wan_interface'] ?: 'ether1', 'wan_capacity_mbps' => (float) ($v['wan_capacity_mbps'] ?? 1000),
                 'olt_interface' => $v['olt_interface'] ?? null,
-                'ppp_ignore' => implode(', ', Device::list((string) ($v['ppp_ignore'] ?? '')))]
+                'ppp_ignore' => implode(', ', Device::list((string) ($v['ppp_ignore'] ?? ''))),
+                'ping_targets' => implode(', ', Device::list((string) ($v['ping_targets'] ?? ''))),
+                'ping_count' => (int) ($v['ping_count'] ?? 10) ?: 10,
+                'ping_loss_pct' => (float) ($v['ping_loss_pct'] ?? 20) ?: 20,
+                'ping_max_ms' => isset($v['ping_max_ms']) ? (float) $v['ping_max_ms'] : null,
+                'pppoe_drop_pct' => (float) ($v['pppoe_drop_pct'] ?? config('noc.alerts.pppoe_drop_pct')),
+                'pppoe_drop_min' => (int) ($v['pppoe_drop_min'] ?? 5),
+                'pppoe_min' => isset($v['pppoe_min']) ? (int) $v['pppoe_min'] : null]
             : array_filter(['pons' => $v['pons'] ?? '1,2,3,4', 'poll_seconds' => (int) ($v['poll_seconds'] ?? 120),
                 'weak_dbm' => (float) ($v['weak_dbm'] ?? -27), 'cmd_pre' => $v['cmd_pre'] ?? null,
                 'cmd_onu_info' => $v['cmd_onu_info'] ?? null, 'cmd_onu_optical' => $v['cmd_onu_optical'] ?? null,

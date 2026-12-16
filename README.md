@@ -119,11 +119,21 @@ Uma verificação só gera alarme depois de falhar 2 vezes seguidas; passar do l
 Na RB, crie um grupo e um usuário **só de leitura** para o sistema (troque a senha e o IP do servidor):
 
 ```
-/user group add name=noc-leitura policy=ssh,read
+/user group add name=noc-leitura policy=ssh,read,test
 /user add name=noc group=noc-leitura password=TROQUE-ESTA-SENHA address=IP-DO-SERVIDOR/32
 ```
 
 Na Administração, use esse usuário, a porta do SSH da RB e o nome da interface do link (ex.: `ether2`). O **Testar** mostra as interfaces com mais tráfego, para conferir qual é o link.
+
+A permissão `test` só serve para o **ping feito pela RB** (não deixa mudar nada na RB). Se o grupo já existe só com `ssh,read`, rode na RB:
+
+```
+/user group set noc-leitura policy=ssh,read,test
+```
+
+**Ping feito pela RB**: em "Ping feito pela RB" no cadastro, coloque até 3 destinos (ex.: `8.8.8.8, 1.1.1.1`). A cada coleta a própria RB manda 10 pings para cada destino (um a cada 0,2 s) e o painel guarda a perda (%) e a latência média, com gráfico no painel. Alarma perda de pacotes a partir do limite (padrão 20%) e, se preenchido, latência acima do limite, sempre na 2ª coleta seguida. Sem a permissão `test` o **Testar** mostra "a RB recusou o ping".
+
+**Alarmes de PPPoE** (no cadastro da RB): queda em massa quando caem pelo menos X% **e** pelo menos N clientes, comparando com o maior número de sessões dos últimos 3 minutos (padrão 10% e 5 clientes); e, se preenchido, alarme quando os clientes online ficam abaixo de um mínimo.
 
 ### OLT Hioso (Telnet)
 
@@ -160,7 +170,7 @@ outros alertas. Chega um e-mail quando a ocorrência começa e outro quando volt
 CODEXBOX e do cliente. O botão **Testar** manda um e-mail de teste.
 
 - **Queda de link**: a porta do link da RB caiu, a RB parou de responder (de fora, é assim que uma queda de link aparece) ou falhou uma verificação de host marcada como "Queda de link". Só avisa depois de 2 coletas seguidas sem resposta.
-- **Queda em massa de PPPoE**: as sessões caíram `ALERT_PPPOE_DROP_PCT`% ou mais de uma coleta para a outra. O aviso de "normalizado" vem quando voltam 80% das sessões.
+- **Queda em massa de PPPoE**: caíram pelo menos a porcentagem e o número de clientes configurados na RB (padrão `ALERT_PPPOE_DROP_PCT`% e 5 clientes) em até 3 minutos. O aviso de "normalizado" vem quando voltam 80% das sessões.
 
 Para o envio funcionar, preencha no `.env` (exemplo com Gmail) e rode `docker compose up -d`:
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Device;
+use App\Services\Noc\MikrotikRunner;
 use App\Services\Noc\Store;
 use Illuminate\Http\Request;
 
@@ -96,6 +97,9 @@ class NocApiController extends Controller
             ];
             $out['olt_traffic'] = ['down_bps' => $v('oltport.down_bps'), 'up_bps' => $v('oltport.up_bps'),
                 'source' => $rbDev->opt('olt_interface') ? 'rb' : null];
+            [, $ping] = Store::getState($k('ping'));
+            $out['rbping'] = $stale ? [] : array_values(array_filter($ping ?: [], fn ($p) => in_array($p['target'], $rbDev->mikrotikConfig()['ping_targets'], true)));
+            $out['rbping_targets'] = $rbDev->mikrotikConfig()['ping_targets'];
             $out['pppoe'] = ['count' => $sessions !== null && ! $stale ? count($sessions) : $v('pppoe.count')];
         }
 
@@ -145,11 +149,23 @@ class NocApiController extends Controller
     {
         $group = $r->query('group');
         $range = $r->query('range', '24h');
-        abort_unless(isset(self::GROUPS[$group], self::RANGES[$range]), 400, 'Parâmetro inválido');
-        [$type, $keys] = self::GROUPS[$group];
+        $pingGroup = in_array($group, ['rbloss', 'rbrtt'], true);
+        abort_unless(($pingGroup || isset(self::GROUPS[$group])) && isset(self::RANGES[$range]), 400, 'Parâmetro inválido');
         $span = self::RANGES[$range];
         $now = time();
         $step = max(config('noc.poll_seconds'), intdiv($span, 360));
+        if ($pingGroup) {
+            // ping feito pela RB: uma série por destino configurado
+            $dev = $this->device($r, 'mikrotik');
+            $targets = $dev ? $dev->mikrotikConfig()['ping_targets'] : [];
+            $m = $group === 'rbloss' ? 'loss' : 'rtt';
+            $keys = array_map(fn ($t) => $dev->key('ping.'.MikrotikRunner::pingKey($t).'.'.$m), $targets);
+            // perda: o pior valor do intervalo, para um pico de perda não sumir na média
+            $data = $keys ? Store::series($keys, $now - $span, $now, $step, $m === 'loss' ? 'max' : 'avg') : ['ts' => [], 'series' => []];
+
+            return ['step' => $step, 'labels' => $targets] + $data;
+        }
+        [$type, $keys] = self::GROUPS[$group];
         $dev = $this->device($r, $type);
         if (! $dev) {
             return ['step' => $step, 'ts' => [], 'series' => array_map(fn () => [], $keys)];

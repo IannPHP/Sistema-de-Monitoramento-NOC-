@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ContactController;
+use App\Http\Controllers\AlarmController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
@@ -14,6 +15,7 @@ Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 Route::middleware(['auth', 'papel:admin,tecnico,visualizador'])->group(function () {
     Route::view('/', 'dashboard')->name('dashboard');
+    Route::get('alarmes', [AlarmController::class, 'index'])->name('alarms');
     Route::get('relatorios', [ReportController::class, 'index'])->name('reports');
     Route::get('relatorios/{tipo}.csv', [ReportController::class, 'csv'])->name('reports.csv');
 
@@ -27,6 +29,9 @@ Route::middleware(['auth', 'papel:admin,tecnico,visualizador'])->group(function 
         Route::get('events', 'events');
     });
 });
+
+Route::post('alarmes/{alarm}', [AlarmController::class, 'update'])->name('alarms.update')
+    ->middleware(['auth', 'papel:admin,tecnico', 'throttle:60,1']);
 
 // Administração
 Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {

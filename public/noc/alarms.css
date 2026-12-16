@@ -1,0 +1,113 @@
+/* Tela de alarmes, no estilo da lista de problemas do Zabbix */
+:root { --sev-critico: #e45959; --sev-aviso: #ffa059; --ok-green: #59db8f; }
+main.al-main { max-width: none; padding-top: 14px; }
+.al-sum { display: flex; gap: 8px; }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.chip b { color: var(--text); margin-right: 2px; }
+.chip.ok { border-color: rgba(89,219,143,.45); }
+.chip.on b { color: #fff; }
+.chip.crit { border-color: rgba(228,89,89,.6); background: rgba(228,89,89,.12); }
+.chip.warn { border-color: rgba(255,160,89,.55); background: rgba(255,160,89,.1); }
+
+.al-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.al-filters label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; }
+.al-filters select { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font: inherit; }
+.al-filters .grow { flex: 1; }
+.al-status a { color: var(--muted); padding: 6px 14px; border-radius: 6px; font-weight: 600; text-decoration: none; }
+.al-status a:hover { color: var(--text); }
+.al-status a.on { background: var(--brand-dark); color: #fff; }
+.al-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text); }
+.al-check input { width: 16px; height: 16px; accent-color: #3b70a2; }
+.al-hint { color: var(--muted); font-size: 12px; }
+
+.al-card { background: #1d2025; border: 1px solid #2b2f36; border-radius: 8px; overflow-x: auto; }
+.al-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ackpill { white-space: nowrap; }
+.al-table th { text-align: left; font-weight: 600; color: #a6adb8; font-size: 12px; padding: 10px 8px; border-bottom: 1px solid #383c44;
+  background: #22262c; white-space: nowrap; }
+.al-table td { white-space: normal; padding: 4px 8px; border-bottom: 1px solid #2b2f36; vertical-align: middle; }
+.al-row:hover td { background: #262a31; }
+.c-time { width: 120px; text-align: right; color: #69a8e8; white-space: nowrap; position: relative; padding-right: 18px !important; }
+.c-time .tl { position: absolute; right: 6px; top: 0; bottom: 0; width: 1px; background: #3a414c; }
+.al-row .c-time .tl::after { content: ""; position: absolute; left: -2px; top: 50%; width: 5px; height: 5px; margin-top: -2px; border-radius: 50%; background: #69a8e8; }
+.c-status { width: 92px; }
+.c-host { width: 170px; font-weight: 600; color: #e6e9ee; }
+.c-dur { width: 110px; white-space: nowrap; text-decoration: underline dotted #6b7380; text-underline-offset: 3px; }
+.c-ack { width: 100px; }
+.c-act { width: 150px; white-space: nowrap; }
+.st { font-size: 11.5px; font-weight: 700; letter-spacing: .3px; }
+.st.st-prob { color: #ff7b7b; }
+.st.ok { color: var(--ok-green); }
+
+.prob { display: flex; align-items: center; gap: 10px; min-height: 26px; padding: 4px 8px; border-radius: 2px; color: #1b1b1b; font-weight: 500; }
+.prob .sev { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; padding: 1px 6px; border-radius: 3px;
+  background: rgba(0,0,0,.18); color: #1b1b1b; flex: none; }
+.prob .msg { flex: 1; min-width: 0; overflow-wrap: anywhere; text-decoration: underline dotted rgba(0,0,0,.45); text-underline-offset: 3px; }
+.prob.lv-critico { background: var(--sev-critico); }
+.prob.lv-aviso { background: var(--sev-aviso); }
+/* reconhecido: listrado e com o selo verde de quem reconheceu */
+.acked .prob { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.22) 0 7px, transparent 7px 14px); }
+.ackpill { display: inline-flex; align-items: center; gap: 5px; flex: none; background: #1f7a45; color: #fff; font-size: 11.5px; font-weight: 700;
+  padding: 2px 9px 2px 6px; border-radius: 999px; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.ackpill svg, .ic-ack svg, .al-empty svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+/* resolvido: sem cor de fundo, só a faixa da severidade */
+.resolved .prob { background: transparent; color: #aab1bb; border-left: 4px solid var(--sev-aviso); background-image: none; }
+.resolved .prob.lv-critico { border-left-color: var(--sev-critico); }
+.resolved .prob .sev { background: #31363e; color: #c4cad3; }
+.resolved .prob .msg { text-decoration-color: #59606b; }
+.resolved .ackpill { background: #2b4d39; }
+.resolved .c-host { color: #b8bec7; font-weight: 500; }
+
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; color: #69a8e8; text-decoration: underline; cursor: pointer; }
+.linkbtn:hover { color: #9cc8f5; }
+.linkbtn.yes { color: var(--ok-green); font-weight: 700; }
+.linkbtn.no { color: #ff7b7b; font-weight: 600; }
+.icons { display: inline-flex; align-items: center; gap: 8px; margin-right: 10px; vertical-align: middle; }
+.ic-ack { color: var(--ok-green); display: inline-flex; }
+.ic-ack svg { width: 18px; height: 18px; }
+.ic-msg { display: inline-flex; align-items: center; gap: 2px; background: none; border: 0; color: #b5bcc6; cursor: pointer; padding: 0; position: relative; }
+.ic-msg svg { width: 18px; height: 18px; fill: #8e97a3; }
+.ic-msg b { position: absolute; left: 5px; top: 0; font-size: 9.5px; color: #1d2025; width: 9px; text-align: center; }
+.ic-msg:hover svg { fill: #c8d0da; }
+
+.al-sep td { padding: 8px 8px; background: #191c20; border-bottom: 1px solid #2b2f36; }
+.al-sep .c-time b { color: #e6e9ee; font-size: 13.5px; font-weight: 600; }
+.al-sep .c-time .tl::after { content: ""; position: absolute; left: -3px; top: 50%; width: 5px; height: 5px; margin-top: -3px;
+  border-radius: 50%; border: 1.5px solid #8d97a6; background: #191c20; }
+.al-empty { padding: 36px 12px !important; text-align: center; color: var(--muted); font-size: 14px; }
+.al-empty svg { color: var(--ok-green); width: 22px; height: 22px; vertical-align: -5px; margin-right: 6px; }
+.al-empty b { color: var(--text); }
+
+/* janela de atualizar/reconhecer */
+.al-dlg { width: min(620px, calc(100vw - 24px)); padding: 0; border: 1px solid #343a44; border-radius: 12px; background: #161a20; color: var(--text); }
+.al-dlg::backdrop { background: rgba(0,0,0,.6); }
+#alDlgBody { padding: 0 0 16px; }
+.dlg-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; color: #1b1b1b; border-radius: 11px 11px 0 0; }
+.dlg-head.lv-critico { background: var(--sev-critico); }
+.dlg-head.lv-aviso { background: var(--sev-aviso); }
+.dlg-head .sev { font-size: 10.5px; font-weight: 800; text-transform: uppercase; padding: 2px 7px; border-radius: 3px; background: rgba(0,0,0,.18); }
+.dlg-info { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; margin: 14px 18px; font-size: 13.5px; }
+.dlg-info dt { color: var(--muted); }
+.dlg-info dd { margin: 0; }
+.dlg-info .yes { color: var(--ok-green); font-weight: 700; }
+.dlg-info .no { color: #ff7b7b; font-weight: 700; }
+.al-dlg h3 { margin: 6px 18px 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.dlg-hist { list-style: none; margin: 0 18px; padding: 0 0 0 14px; border-left: 2px solid #2f3540; display: grid; gap: 8px; max-height: 220px; overflow: auto; }
+.dlg-hist li { display: grid; grid-template-columns: 112px 1fr; gap: 10px; font-size: 13px; position: relative; }
+.dlg-hist li::before { content: ""; position: absolute; left: -11px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: #69a8e8; }
+.dlg-hist li.sys::before { background: var(--sev-critico); }
+.dlg-hist li.sys.ok::before, .dlg-hist li.act-reconheceu::before { background: var(--ok-green); }
+.dlg-hist li.act-desfez::before { background: var(--sev-aviso); }
+.dlg-hist time { color: var(--muted); white-space: nowrap; }
+.dlg-hist q { display: block; color: #dfe4ea; margin-top: 2px; quotes: "“" "”"; }
+.dlg-form { margin: 16px 18px 0; display: grid; gap: 12px; }
+.dlg-form .field { display: grid; gap: 6px; }
+.dlg-form .field span { color: var(--muted); font-size: 12.5px; }
+.dlg-form textarea { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font: inherit; resize: vertical; }
+.al-check.strong { font-weight: 600; }
+.al-check small { color: var(--muted); font-weight: 400; }
+.dlg-btns { display: flex; justify-content: flex-end; gap: 8px; margin: 14px 18px 0; }
+/* só a coluna do problema cresce; as outras ficam do tamanho do conteúdo */
+.al-table td:not(.c-prob), .al-table th:not(.c-prob) { white-space: nowrap; width: 1%; }
+.al-table td.c-prob { min-width: 320px; }
+.ic-msg b { left: 0; top: 1px; width: 18px; font-size: 9px; line-height: 13px; }

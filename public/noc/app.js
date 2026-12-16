@@ -283,7 +283,8 @@
 
     const al = (o.alerts || []);
     $("alert").classList.toggle("show", al.length > 0);
-    $("alert").innerHTML = al.map((a) => `⚠ ${esc(a.source)}: ${esc(a.message)}`).join("<br>");
+    $("alert").innerHTML = al.map((a) => `⚠ ${esc(a.source)}: ${esc(a.message)}`).join("<br>")
+      + (al.length ? ` <a class="banner-link" href="/alarmes">Ver alarmes →</a>` : "");
 
     const stale = o.age != null && o.age > o.poll_seconds * 4;
     $("dot").classList.toggle("stale", stale);

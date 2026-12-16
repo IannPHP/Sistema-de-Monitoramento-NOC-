@@ -17,6 +17,14 @@ class Monitor
     /** @var array<int, array{fp: string, runner: Runner}> */
     private array $runners = [];
 
+    /** Quando este coletor começou a rodar (para não fechar alarmes logo depois de reiniciar). */
+    private int $startedAt;
+
+    public function __construct()
+    {
+        $this->startedAt = time();
+    }
+
     public function notify(string $level, string $source, string $message, string $category = 'outros', array $details = [], ?Device $device = null): void
     {
         Store::addEvent($level, $source, $message);
@@ -101,6 +109,7 @@ class Monitor
             array_push($alerts, ...$r['runner']->alerts());
         }
         Store::setState('alerts', $alerts, $now);
+        Alarms::sync($alerts, $now, $this->startedAt);
     }
 
     public function run(): never

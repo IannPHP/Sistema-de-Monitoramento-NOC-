@@ -165,5 +165,6 @@ class Store
         $cut = time() - $days * 86400;
         DB::table('noc_samples')->where('ts', '<', $cut)->delete();
         DB::table('noc_events')->where('ts', '<', $cut)->delete();
+        Alarms::prune($days);
     }
 }

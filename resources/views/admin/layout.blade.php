@@ -9,22 +9,11 @@
 <link rel="stylesheet" href="/noc/admin.css?v={{ filemtime(public_path('noc/admin.css')) }}">
 </head>
 <body>
+@include('partials.menu')
 <header>
-  <img class="logo" src="/noc/brand/codexbox-branco.png" alt="CODEXBOX">
-  <div class="sep"></div>
-  <div class="title"><b>Administração</b><span>{{ config('noc.client_name') }}</span></div>
-  <nav class="adm-nav">
-    <a href="{{ route('dashboard') }}">Painel</a>
-    <a href="{{ route('reports') }}">Relatórios</a>
-    <a href="{{ route('admin.devices.index') }}" @class(['on' => request()->routeIs('admin.devices.*')])>Equipamentos</a>
-    <a href="{{ route('admin.contacts.index') }}" @class(['on' => request()->routeIs('admin.contacts.*')])>Notificações</a>
-    @if (auth()->user()->isAdmin())
-      <a href="{{ route('admin.users.index') }}" @class(['on' => request()->routeIs('admin.users.*')])>Usuários</a>
-    @endif
-  </nav>
+  <div class="title"><b>Administração</b><span>@yield('title') · {{ config('noc.client_name') }}</span></div>
   <div class="grow"></div>
-  <span class="who">{{ auth()->user()->name }} · {{ auth()->user()->roleName() }}</span>
-  <form method="post" action="{{ route('logout') }}" style="margin:0">@csrf<button class="btn-ghost" type="submit">Sair</button></form>
+  <img class="dw" src="/noc/brand/dw-telecom.jpg" alt="DW Telecom">
 </header>
 <main class="adm">
   @if (session('ok'))<div class="flash ok">{{ session('ok') }}</div>@endif

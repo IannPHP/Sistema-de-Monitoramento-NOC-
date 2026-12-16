@@ -135,7 +135,7 @@ O PC ou servidor onde o Docker roda precisa alcançar os equipamentos (mesma red
 
 ## 4. Relatórios de consumo
 
-Botão **Relatórios** no topo do painel (todos os perfis veem). Escolha a RB e o período
+Item **Relatórios** no menu lateral (todos os perfis veem). Escolha a RB e o período
 (hoje, ontem, 7 dias, 30 dias, este mês, mês passado ou datas livres) e clique em **Gerar**.
 
 - **Resumo:** consumo total do link (download e upload), média, pico de download e clientes PPPoE.
@@ -175,6 +175,18 @@ MAIL_FROM_NAME="NOC CODEXBOX"
 
 No Gmail, a senha é uma **senha de app** (Conta Google → Segurança → Verificação em duas etapas → Senhas de app), não a senha normal da conta.
 O telefone fica guardado para avisos por WhatsApp/SMS, que ainda não são enviados.
+
+## 5.1 Tela de alarmes (estilo Zabbix)
+
+Item **Alarmes** no menu lateral (o número vermelho é quantos estão ativos sem reconhecimento).
+Cada alerta do coletor vira um alarme com início, fim e duração. Filtros: Ativos, Resolvidos
+(últimos 30 dias) ou Todos, por equipamento, por severidade e só os sem reconhecimento.
+
+Em **Atualizar** (Administrador e Técnico) você escreve um comentário e marca
+**Reconhecer este alarme**. O alarme reconhecido fica listrado, com o selo verde de quem
+reconheceu. Dá para desfazer o reconhecimento. O Visualizador só vê o histórico.
+
+O menu lateral recolhe para só os ícones no botão `‹` do topo; o navegador lembra a escolha.
 
 ## 6. Segurança
 

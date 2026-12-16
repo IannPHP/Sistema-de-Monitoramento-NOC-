@@ -9,9 +9,8 @@
 <link rel="stylesheet" href="/noc/style.css?v={{ filemtime(public_path('noc/style.css')) }}">
 </head>
 <body>
+@include('partials.menu')
 <header>
-  <img class="logo" src="/noc/brand/codexbox-branco.png" alt="CODEXBOX">
-  <div class="sep"></div>
   <div class="title"><b>Painel NOC</b><span id="client">{{ config('noc.client_name') }}</span></div>
   <img class="dw" src="/noc/brand/dw-telecom.jpg" alt="DW Telecom">
   <div class="grow"></div>
@@ -24,9 +23,6 @@
     <button data-r="7d">7 dias</button><button data-r="30d">30 dias</button>
   </div>
   <div class="live"><span class="dot" id="dot"></span><span id="updated">conectando…</span></div>
-  <a class="btn-ghost" href="{{ route('reports') }}">Relatórios</a>
-  @if (auth()->user()->canManageDevices())<a class="btn-ghost" href="{{ route('admin.devices.index') }}">Administração</a>@endif
-  <form method="post" action="{{ route('logout') }}" style="margin:0">@csrf<button class="btn-ghost" type="submit" title="{{ auth()->user()->email }}">Sair</button></form>
 </header>
 
 <main>
@@ -125,7 +121,7 @@
       <button class="more" id="more">Mostrar todos</button>
     </div>
     <div class="panel span-4">
-      <h2>Eventos e alertas</h2>
+      <h2>Eventos e alertas <a class="hint" href="{{ route('alarms') }}">ver alarmes →</a></h2>
       <ul class="events" id="events"></ul>
     </div>
 

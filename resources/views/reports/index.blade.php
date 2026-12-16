@@ -12,9 +12,9 @@
 <link rel="stylesheet" href="/noc/report.css?v={{ filemtime(public_path('noc/report.css')) }}">
 </head>
 <body>
+@include('partials.menu')
 
 <form class="toolbar" method="get" action="{{ route('reports') }}">
-  <a class="tb-back" href="{{ route('dashboard') }}">← Painel</a>
   <b class="tb-title">Relatórios</b>
   @if ($devices->count() > 1)
     <label>RB

@@ -10,7 +10,7 @@ use Throwable;
  */
 abstract class Runner
 {
-    /** @var array<string, array{active: bool, level: string, source: string, message: string}> */
+    /** @var array<string, array{active: bool, level: string, source: string, message: string, key: string, category: string}> */
     protected array $flags = [];
 
     protected ?string $error = null;
@@ -43,7 +43,8 @@ abstract class Runner
         } elseif (! $active && $was) {
             $this->monitor->notify('ok', $this->device->name, $off, $category, $details, $this->device);
         }
-        $this->flags[$key] = ['active' => $active, 'level' => $level, 'source' => $this->device->name, 'message' => $on];
+        $this->flags[$key] = ['active' => $active, 'level' => $level, 'source' => $this->device->name, 'message' => $on,
+            'key' => $key, 'category' => $category];
     }
 
     private int $failures = 0;
@@ -90,7 +91,7 @@ abstract class Runner
         }
         if ($this->error !== null) {
             $out[] = ['level' => 'critico', 'source' => $this->device->name, 'message' => "Sem resposta na coleta: {$this->error}",
-                'device_id' => $this->device->id];
+                'device_id' => $this->device->id, 'key' => 'erro', 'category' => $this->failCategory()];
         }
 
         return $out;

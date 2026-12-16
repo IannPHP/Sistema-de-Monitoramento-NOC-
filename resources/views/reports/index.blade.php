@@ -8,7 +8,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Relatório de consumo · {{ config('noc.client_name') }} · {{ $label }}</title>
-<link rel="icon" href="/noc/brand/icone-branco.png">
+@include('partials.meta')
 <link rel="stylesheet" href="/noc/report.css?v={{ filemtime(public_path('noc/report.css')) }}">
 </head>
 <body>

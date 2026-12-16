@@ -27,7 +27,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Alarmes · Painel NOC · {{ config('noc.client_name') }}</title>
-<link rel="icon" href="/noc/brand/icone-branco.png">
+@include('partials.meta')
 <link rel="stylesheet" href="/noc/style.css?v={{ filemtime(public_path('noc/style.css')) }}">
 <link rel="stylesheet" href="/noc/admin.css?v={{ filemtime(public_path('noc/admin.css')) }}">
 <link rel="stylesheet" href="/noc/alarms.css?v={{ filemtime(public_path('noc/alarms.css')) }}">

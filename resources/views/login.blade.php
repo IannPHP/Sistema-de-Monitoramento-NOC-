@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Entrar · Painel NOC</title>
-<link rel="icon" href="/noc/brand/icone-branco.png">
+@include('partials.meta')
 <link rel="stylesheet" href="/noc/style.css">
 <style>
   body { min-height: 100vh; display: grid; place-items: center; }

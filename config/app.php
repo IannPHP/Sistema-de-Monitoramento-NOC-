@@ -97,7 +97,9 @@ return [
 
     'cipher' => 'AES-256-CBC',
 
-    'key' => env('APP_KEY'),
+    // Sem APP_KEY no .env, usa a chave que o container criou no volume do banco
+    // (vale também para "docker compose exec", que não passa pelo entrypoint).
+    'key' => env('APP_KEY') ?: (is_readable($appKeyFile = database_path('data/.app_key')) ? trim((string) file_get_contents($appKeyFile)) : null),
 
     'previous_keys' => [
         ...array_filter(

@@ -208,6 +208,7 @@ O menu lateral recolhe para só os ícones no botão `‹` do topo; o navegador 
 ## 6. Segurança
 
 - As senhas dos equipamentos ficam criptografadas no banco com a `APP_KEY`. O `.env` **não vai para o GitHub** (está no `.gitignore`).
+- Com `APP_KEY=` vazio no `.env`, o container cria a chave uma vez e guarda no volume (`database/data/.app_key`); o Laravel lê esse arquivo, então `docker compose exec app php artisan ...` também funciona. **Não rode `php artisan key:generate`** com equipamentos já cadastrados: as senhas salvas deixam de abrir.
 - A coleta só lê. O usuário da RB não tem permissão de escrita.
 - Telnet não é criptografado: deixe o painel na mesma rede da OLT ou use VPN (WireGuard) entre o servidor e o provedor.
 - Não exponha a porta SSH da RB para a internet inteira: libere só o IP do servidor (`address=` no usuário e no firewall).

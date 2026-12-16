@@ -213,16 +213,33 @@ O menu lateral recolhe para só os ícones no botão `‹` do topo; o navegador 
 - Telnet não é criptografado: deixe o painel na mesma rede da OLT ou use VPN (WireGuard) entre o servidor e o provedor.
 - Não exponha a porta SSH da RB para a internet inteira: libere só o IP do servidor (`address=` no usuário e no firewall).
 
-## 7. Colocar no ar (depois)
+## 7. No ar na VPS, com HTTPS e um subdomínio por provedor
 
-Num servidor com Docker, com um domínio apontado para ele, mude no `.env`:
+Cada provedor tem uma cópia própria do painel (banco e senhas separados) numa porta local, e um proxy
+(Caddy, em `proxy/`) responde por `<provedor>.codexbox.tech` com HTTPS automático.
+
+**DNS** (no painel do domínio): registro `A` com nome `*` (curinga) apontando para o IP da VPS. Assim qualquer
+`algo.codexbox.tech` já chega na VPS.
+
+**Painel de um provedor** (ex.: DW em `/opt/noc-dw`), no `.env`:
 
 ```
-APP_URL=https://noc.seudominio.com.br
-NOC_HTTP_PORT=80
+APP_URL=https://dw.codexbox.tech
+NOC_HTTP_PORT=127.0.0.1:8101
 ```
 
-e no `docker-compose.yml` adicione a porta 443 e `SERVER_NAME: noc.seudominio.com.br` no serviço `app`. O FrankenPHP pede o certificado HTTPS sozinho. Faremos esse passo juntos quando chegar a hora.
+A porta fica presa ao `127.0.0.1`: só o proxy acessa, ninguém entra pelo IP. O próximo provedor usa `127.0.0.1:8102`, e assim por diante.
+
+**Proxy** (uma vez só na VPS):
+
+```
+mkdir -p /opt/proxy && cp proxy/docker-compose.yml /opt/proxy/ && cp proxy/Caddyfile.example /opt/proxy/Caddyfile
+nano /opt/proxy/Caddyfile        # e-mail e um bloco por provedor
+cd /opt/proxy && docker compose up -d
+```
+
+Novo provedor: clone o repositório em `/opt/noc-<nome>`, crie o `.env` (APP_KEY nova, `APP_URL`, `NOC_CLIENT_NAME`, porta
+seguinte), suba, acrescente o bloco no `Caddyfile` e rode `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile` em `/opt/proxy`.
 
 ---
 

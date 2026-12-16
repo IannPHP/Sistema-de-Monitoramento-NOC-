@@ -1,0 +1,16 @@
+# Copie para "Caddyfile" e deixe um bloco por provedor.
+# Cada endereço precisa de um registro DNS apontando para a VPS (ou o curinga *.codexbox.tech).
+{
+	email seu@email.com
+}
+
+dw.codexbox.tech {
+	encode gzip
+	reverse_proxy 127.0.0.1:8101
+}
+
+# outro provedor: outra cópia do painel, com NOC_HTTP_PORT=127.0.0.1:8102
+# provedor2.codexbox.tech {
+# 	encode gzip
+# 	reverse_proxy 127.0.0.1:8102
+# }

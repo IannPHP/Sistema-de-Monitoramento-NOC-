@@ -96,3 +96,36 @@ table.rules .c, table.rules th.c { text-align: center; }
 .switch input:checked + i { background: var(--good); }
 .switch input:checked + i::after { transform: translateX(18px); }
 .switch input:focus-visible + i { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* celular */
+@media (max-width: 760px) {
+  .adm h1 { flex-wrap: wrap; font-size: 18px; }
+  .adm h1 .right { margin-left: 0; width: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+  .adm h1 .right .btn { flex: 1 1 auto; justify-content: center; }
+  /* tabelas da Administração viram cartões, com o nome da coluna em cada linha */
+  table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: auto; }
+  table.stack thead { display: none; }
+  table.stack tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  table.stack td { border: 0; padding: 3px 0; white-space: normal; text-align: left; }
+  table.stack td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .5px; color: var(--muted); margin-top: 4px; }
+  table.stack td:first-child::before, table.stack td.empty::before, table.stack td:last-child::before { display: none; }
+  table.stack td:first-child { font-size: 15px; }
+  table.stack td:last-child { padding-top: 10px; }
+  table.stack .actions { justify-content: flex-start; }
+  table.stack .err { max-width: none !important; }
+  /* regras: nome em cima, classe e liga/desliga embaixo */
+  table.rules, table.rules tbody { display: block; }
+  table.rules thead { display: none; }
+  table.rules tr { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  table.rules tr.grp { display: block; padding: 0; }
+  table.rules tr.grp td { display: block; }
+  table.rules td { display: block; border: 0; padding: 0; }
+  table.rules td:first-child { grid-column: 1 / -1; }
+  .lv-pick { display: flex; width: 100%; }
+  .lv-pick label { flex: 1; }
+  .lv-pick span { text-align: center; padding: 8px 4px; }
+  .lv-card { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .check-row .field.wide { grid-column: auto; }
+  .test-out { overflow-x: auto; }
+}

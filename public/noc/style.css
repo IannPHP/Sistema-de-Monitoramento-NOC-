@@ -174,3 +174,21 @@ footer img { height: 26px; vertical-align: middle; opacity: .8; margin-left: 4px
 .pn.ok { border-color: rgba(10,172,35,.35); }
 .pn.warn { border-color: rgba(255,200,89,.55); }
 .pn.down { border-color: rgba(228,89,89,.7); color: #ff8b8c; }
+
+/* celular: cabeçalho e painel */
+@media (max-width: 760px) {
+  header { gap: 10px 12px; padding: 10px 12px; }
+  header .dw { height: 30px; }
+  .ranges { overflow-x: auto; max-width: 100%; }
+  .ranges button { padding: 6px 10px; }
+  .panel h2 { flex-wrap: wrap; row-gap: 4px; }
+  .panel h2 .legend { gap: 10px; }
+  .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .devsel select { max-width: 160px; }
+  /* cartões do topo em 2 colunas; o do link ocupa a linha toda */
+  .tiles:not(.others) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .tiles:not(.others) .tile:first-child { grid-column: 1 / -1; }
+  .tile { padding: 12px; }
+  .tile .value { font-size: 24px; }
+  .tile .label { font-size: 11px; }
+}

@@ -118,3 +118,40 @@ main.al-main { max-width: none; padding-top: 14px; }
 .chip.cri { border-color: rgba(233,118,89,.6); background: rgba(233,118,89,.12); }
 .chip.ate { border-color: rgba(255,200,89,.55); background: rgba(255,200,89,.1); }
 .chip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+
+/* celular: cada alarme vira um cartão (status, equipamento e hora; problema; duração, reconhecido e ações) */
+@media (max-width: 760px) {
+  header .al-sum { order: 5; width: 100%; flex-wrap: wrap; gap: 6px; }
+  header .btn-ghost { order: 4; }
+  .al-filters label { flex: 1 1 140px; }
+  .al-filters select { flex: 1; min-width: 0; }
+  .al-filters .grow { display: none; }
+  .al-card { overflow: visible; }
+  .al-table, .al-table tbody { display: block; }
+  .al-table thead { display: none; }
+  .al-table tr.al-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center;
+    grid-template-areas: "status host time" "prob prob prob" "dur ack act"; gap: 8px 10px; padding: 12px; border-bottom: 1px solid #2b2f36; }
+  .al-table tr.al-row:hover td { background: none; }
+  .al-table tr.al-row td { display: block; padding: 0 !important; border: 0; width: auto !important; min-width: 0 !important; text-align: left; }
+  .al-table td.c-time { grid-area: time; text-align: right; }
+  .al-table td.c-time .tl { display: none; }
+  .al-table td.c-status { grid-area: status; }
+  .al-table td.c-host { grid-area: host; overflow: hidden; text-overflow: ellipsis; }
+  .al-table td.c-prob { grid-area: prob; }
+  .al-table td.c-dur { grid-area: dur; color: var(--muted); }
+  .al-table td.c-dur::before { content: "⏱ "; text-decoration: none; display: inline-block; margin-right: 2px; }
+  .al-table td.c-ack { grid-area: ack; color: var(--muted); font-size: 12.5px; }
+  .al-table td.c-ack::before { content: "Reconhecido: "; }
+  .al-table td.c-act { grid-area: act; text-align: right; }
+  .al-table td.c-act .icons { margin-right: 8px; }
+  .prob { flex-wrap: wrap; padding: 8px 10px; row-gap: 6px; }
+  .prob .msg { flex-basis: calc(100% - 90px); }
+  .al-table tr.al-sep { display: block; }
+  .al-table tr.al-sep td { display: none; }
+  .al-table tr.al-sep td.c-time { display: block; width: auto !important; text-align: left; padding: 8px 12px !important; }
+  .al-table tr:not(.al-row):not(.al-sep) { display: block; }
+  .al-table td.al-empty { display: block; }
+  .linkbtn, .ic-msg { min-height: 32px; }
+  .dlg-info { grid-template-columns: 96px 1fr; }
+  .dlg-hist li { grid-template-columns: 1fr; gap: 2px; }
+}

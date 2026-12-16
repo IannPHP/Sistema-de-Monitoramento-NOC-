@@ -22,6 +22,16 @@
   @endif
   @yield('content')
 </main>
+<script>
+// celular: as tabelas viram cartões; cada célula leva o nome da coluna
+document.querySelectorAll('main.adm .panel > table:not(.rules)').forEach(function (t) {
+  var h = Array.prototype.map.call(t.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+  t.classList.add('stack');
+  t.querySelectorAll('tbody tr').forEach(function (tr) {
+    Array.prototype.forEach.call(tr.children, function (td, i) { if (!td.hasAttribute('data-l') && h[i]) td.setAttribute('data-l', h[i]); });
+  });
+});
+</script>
 @stack('scripts')
 </body>
 </html>

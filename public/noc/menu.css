@@ -69,3 +69,9 @@ html.menu-mini .sm-badge { position: absolute; top: 2px; right: 4px; min-width: 
   .menu-open .mi { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 }
 @media print { .sidemenu, .menu-open, .menu-shade { display: none !important; } body { padding-left: 0 !important; } }
+/* celular: o botão do menu fica no topo, dentro da faixa do cabeçalho */
+@media (max-width: 860px) {
+  .menu-open { top: 10px; bottom: auto; width: 40px; height: 40px; border-radius: 10px; }
+  body > header, .rep-head { padding-left: 62px !important; min-height: 60px; }
+}
+@media print { body > header, .rep-head { padding-left: 0 !important; } }

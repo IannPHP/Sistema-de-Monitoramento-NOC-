@@ -41,10 +41,10 @@ class HostRunner extends Runner
 
             $where = trim($c->name.($c->summary() ? " ({$c->summary()})" : ''));
             $details = ['Host' => $this->device->host, 'Verificação' => $c->typeName().($c->summary() ? ' · '.$c->summary() : '')];
-            $this->flag("c{$c->id}_down", $fails >= 2, 'critico', "{$where}: ".($r['error'] ?? 'falhou'), "{$where}: voltou ao normal",
-                $c->category, $details + ['Erro' => $r['error'] ?? '—']);
-            $this->flag("c{$c->id}_limit", $r['limit'] !== null, 'aviso', "{$where}: {$r['limit']}", "{$where}: dentro do limite de novo",
-                $c->category === 'link' ? 'link_cheio' : $c->category, $details);
+            $this->flag("c{$c->id}_down", $fails >= 2, 'host_falha', "{$where}: ".($r['error'] ?? 'falhou'), "{$where}: voltou ao normal",
+                $c->category, $details + ['Erro' => $r['error'] ?? '—'], $c->severity);
+            $this->flag("c{$c->id}_limit", $r['limit'] !== null, 'host_limite', "{$where}: {$r['limit']}", "{$where}: dentro do limite de novo",
+                $c->category === 'link' ? 'link_cheio' : $c->category, $details, $c->severity);
 
             $state[$c->id] = ['ts' => $now, 'ok' => $r['ok'], 'fails' => $fails, 'text' => $r['text'], 'value' => $r['value'],
                 'unit' => $r['unit'], 'error' => $r['error'], 'limit' => $r['limit'], 'capacity_bps' => $r['capacity_bps'] ?? null];

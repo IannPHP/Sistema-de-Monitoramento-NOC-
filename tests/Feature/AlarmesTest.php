@@ -15,7 +15,7 @@ class AlarmesTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function alert(string $key, string $msg = 'Porta do link (ether2) CAIU', string $level = 'critico'): array
+    private function alert(string $key, string $msg = 'Porta do link (ether2) CAIU', string $level = 'desastre'): array
     {
         return ['device_id' => 1, 'key' => $key, 'level' => $level, 'source' => 'RB DW', 'message' => $msg, 'category' => 'link'];
     }
@@ -58,7 +58,7 @@ class AlarmesTest extends TestCase
         $monitor = new Monitor;
         $runner = new class($d, $monitor) extends Runner {
             public function tick(int $now): void {}
-            public function liga(): void { $this->flag('c7_down', true, 'critico', 'Ping: sem resposta', 'Ping ok', 'porta'); }
+            public function liga(): void { $this->flag('c7_down', true, 'host_falha', 'Ping: sem resposta', 'Ping ok', 'porta'); }
         };
         $runner->liga();
         $alerts = $runner->alerts();
@@ -114,7 +114,7 @@ class AlarmesTest extends TestCase
         $u = User::factory()->create(['role' => 'admin']);
         $this->actingAs($u)->get('/alarmes')->assertOk()->assertSee('Nenhum alarme ativo');
         $t = time() - 7200;
-        Alarms::sync([$this->alert('wan_full', 'Link acima de 90% da capacidade', 'aviso')], $t, $t - 3600);
+        Alarms::sync([$this->alert('wan_full', 'Link acima de 90% da capacidade', 'atencao')], $t, $t - 3600);
         Alarms::sync([], $t + 900, $t - 3600);
         $this->actingAs($u)->get('/alarmes')->assertSee('Nenhum alarme ativo');
         $this->actingAs($u)->get('/alarmes?status=resolvidos')->assertSee('Link acima de 90% da capacidade')->assertSee('RESOLVIDO')->assertSee('15m 0s');

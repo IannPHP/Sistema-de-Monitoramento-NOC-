@@ -28,6 +28,11 @@ class MikrotikRunner extends Runner
         $this->usage = $saved ?: ['day' => null, 'users' => []];
     }
 
+    protected function failRule(): string
+    {
+        return 'rb_sem_resposta';
+    }
+
     protected function failCategory(): string
     {
         return 'link';
@@ -53,12 +58,12 @@ class MikrotikRunner extends Runner
         $info = $r['info'];
         $samples = $r['samples'];
 
-        $this->flag('wan_down', ! $info['wan_up'], 'critico', "Porta do link ({$cfg['wan_interface']}) CAIU", "Porta do link ({$cfg['wan_interface']}) voltou",
+        $this->flag('wan_down', ! $info['wan_up'], 'link_caiu', "Porta do link ({$cfg['wan_interface']}) CAIU", "Porta do link ({$cfg['wan_interface']}) voltou",
             'link', ['Interface' => $cfg['wan_interface'], 'Contratado' => $cfg['wan_capacity_mbps'].' Mbps']);
         $cap = $cfg['wan_capacity_mbps'] * 1e6;
         $pct = $cap ? 100 * ($samples['wan.rx_bps'] ?? 0) / $cap : 0;
         $lim = config('noc.alerts.wan_usage_pct');
-        $this->flag('wan_full', $pct >= $lim, 'aviso', "Link acima de {$lim}% da capacidade", 'Consumo do link normalizado', 'link_cheio');
+        $this->flag('wan_full', $pct >= $lim, 'link_cheio', "Link acima de {$lim}% da capacidade", 'Consumo do link normalizado', 'link_cheio');
 
         $this->sessions($r['sessions'], $now);
         $this->usage($r, $now);
@@ -87,12 +92,12 @@ class MikrotikRunner extends Runner
             $drop = 100 * ($this->prevCount - $count) / $this->prevCount;
             if ($this->prevCount >= 3 && $drop >= config('noc.alerts.pppoe_drop_pct')) {
                 $this->dropBase = ['count' => $this->prevCount, 'ts' => $now];
-                $this->flag('pppoe_drop', true, 'critico',
+                $this->flag('pppoe_drop', true, 'pppoe_queda',
                     sprintf('Queda em massa de PPPoE: %d → %d sessões (%.0f%%)', $this->prevCount, $count, $drop), '', 'pppoe',
                     ['Antes' => "{$this->prevCount} sessões", 'Agora' => "{$count} sessões", 'Queda' => sprintf('%.0f%%', $drop)]);
             }
         } elseif ($this->dropBase !== null && ($count >= 0.8 * $this->dropBase['count'] || $now - $this->dropBase['ts'] > 7200)) {
-            $this->flag('pppoe_drop', false, 'critico', '', "Sessões PPPoE voltaram: {$count} online (antes da queda: {$this->dropBase['count']})", 'pppoe',
+            $this->flag('pppoe_drop', false, 'pppoe_queda', '', "Sessões PPPoE voltaram: {$count} online (antes da queda: {$this->dropBase['count']})", 'pppoe',
                 ['Antes da queda' => "{$this->dropBase['count']} sessões", 'Agora' => "{$count} sessões"]);
             $this->dropBase = null;
         }

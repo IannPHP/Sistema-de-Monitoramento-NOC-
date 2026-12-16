@@ -29,7 +29,7 @@ class Notifier
     /** @return int quantos e-mails foram enviados */
     public static function alarm(string $level, string $category, string $source, string $message, array $details = []): int
     {
-        if (! in_array($level, ['critico', 'aviso', 'ok'], true)) {
+        if (! in_array($level, ['atencao', 'critico', 'desastre', 'ok'], true)) {
             return 0;
         }
         $sent = 0;

@@ -64,3 +64,35 @@ details summary { cursor: pointer; color: var(--muted); font-weight: 600; margin
 .check-foot { display: flex; justify-content: space-between; align-items: center; }
 .check-err { color: #ff9c9d; font-size: 12px; margin-bottom: 6px; }
 .add-check { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+/* Regras de alarme */
+.lv-tag { display: inline-block; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; padding: 2px 8px;
+  border-radius: 4px; color: #1b1b1b; background: var(--lv-critico); }
+.lv-tag.lv-atencao, .lv-atencao .lv-tag { background: var(--lv-atencao); }
+.lv-tag.lv-desastre, .lv-desastre .lv-tag { background: var(--lv-desastre); }
+.lv-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.lv-card { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--lv-critico);
+  border-radius: 8px; padding: 10px 12px; font-size: 13px; color: var(--muted); }
+.lv-card.lv-atencao { border-left-color: var(--lv-atencao); } .lv-card.lv-desastre { border-left-color: var(--lv-desastre); }
+table.rules td { white-space: normal; vertical-align: middle; }
+table.rules td .muted { font-size: 12.5px; margin-top: 2px; max-width: 520px; }
+table.rules .small { font-size: 11.5px; margin-top: 4px; }
+table.rules tr.grp td { background: var(--panel-2); color: var(--muted); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; padding: 7px 10px; }
+table.rules tr.off td:not(:last-child) { opacity: .45; }
+table.rules .c, table.rules th.c { text-align: center; }
+.lv-pick { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.lv-pick label { cursor: pointer; }
+.lv-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.lv-pick span { display: block; padding: 6px 12px; font-size: 12.5px; font-weight: 700; color: var(--muted); border-right: 1px solid var(--line); }
+.lv-pick label:last-child span { border-right: 0; }
+.lv-pick label:hover span { color: var(--text); }
+.lv-pick .lv-atencao input:checked + span { background: var(--lv-atencao); color: #1b1b1b; }
+.lv-pick .lv-critico input:checked + span { background: var(--lv-critico); color: #1b1b1b; }
+.lv-pick .lv-desastre input:checked + span { background: var(--lv-desastre); color: #1b1b1b; }
+.lv-pick input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: -2px; }
+.switch { position: relative; display: inline-block; width: 42px; height: 24px; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; }
+.switch i { position: absolute; inset: 0; background: #39414d; border-radius: 12px; transition: background .15s; }
+.switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch input:checked + i { background: var(--good); }
+.switch input:checked + i::after { transform: translateX(18px); }
+.switch input:focus-visible + i { outline: 2px solid var(--brand); outline-offset: 2px; }

@@ -159,3 +159,8 @@ footer img { height: 26px; vertical-align: middle; opacity: .8; margin-left: 4px
 @media (max-width: 700px) { .tile.host { grid-column: auto; } }
 .banner-link { margin-left: 8px; color: #ffb3b3; font-weight: 700; white-space: nowrap; }
 .banner-link:hover { color: #fff; }
+/* Classes de alarme (como no Zabbix): Atenção, Crítico, Desastre */
+:root { --lv-atencao: #ffc859; --lv-critico: #e97659; --lv-desastre: #e45959; }
+.lv.atencao { background: rgba(255,200,89,.16); color: #ffd47a; }
+.lv.desastre { background: rgba(228,89,89,.22); color: #ff8b8c; }
+.lv.critico { background: rgba(233,118,89,.18); color: #ffa58c; }

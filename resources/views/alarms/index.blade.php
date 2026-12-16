@@ -39,9 +39,12 @@
   <div class="grow"></div>
   <div class="al-sum">
     <span class="chip {{ $summary['ativos'] ? 'on' : 'ok' }}"><b class="num">{{ $summary['ativos'] }}</b> ativos</span>
-    <span class="chip {{ $summary['criticos'] ? 'crit' : '' }}"><b class="num">{{ $summary['criticos'] }}</b> críticos</span>
+    <a class="chip {{ $summary['desastre'] ? 'dis' : '' }}" href="{{ $q(['nivel' => 'desastre', 'status' => 'ativos']) }}"><i style="background:var(--lv-desastre)"></i><b class="num">{{ $summary['desastre'] }}</b> desastre</a>
+    <a class="chip {{ $summary['critico'] ? 'cri' : '' }}" href="{{ $q(['nivel' => 'critico', 'status' => 'ativos']) }}"><i style="background:var(--lv-critico)"></i><b class="num">{{ $summary['critico'] }}</b> crítico</a>
+    <a class="chip {{ $summary['atencao'] ? 'ate' : '' }}" href="{{ $q(['nivel' => 'atencao', 'status' => 'ativos']) }}"><i style="background:var(--lv-atencao)"></i><b class="num">{{ $summary['atencao'] }}</b> atenção</a>
     <span class="chip {{ $summary['pendentes'] ? 'warn' : '' }}"><b class="num">{{ $summary['pendentes'] }}</b> sem reconhecimento</span>
   </div>
+  @if ($canAck)<a class="btn-ghost" href="{{ route('admin.rules.index') }}">Regras de alarme</a>@endif
   <img class="dw" src="/noc/brand/dw-telecom.jpg" alt="DW Telecom">
 </header>
 
@@ -62,7 +65,7 @@
         @foreach ($devices as $d)<option value="{{ $d->id }}" @selected($device === $d->id)>{{ $d->name }}</option>@endforeach
       </select>
     </label>
-    <label>Severidade
+    <label>Classe
       <select name="nivel" onchange="this.form.submit()">
         <option value="">Todas</option>
         @foreach (Alarm::LEVELS as $k => $v)<option value="{{ $k }}" @selected($level === $k)>{{ $v }}</option>@endforeach
@@ -80,7 +83,7 @@
           <th class="c-time">Tempo ▾</th>
           <th class="c-status">Status</th>
           <th class="c-host">Equipamento</th>
-          <th class="c-prob">Problema · Severidade</th>
+          <th class="c-prob">Problema · Classe</th>
           <th class="c-dur">Duração</th>
           <th class="c-ack">Reconhecido</th>
           <th class="c-act">Ações</th>

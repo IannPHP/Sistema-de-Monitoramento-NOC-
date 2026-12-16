@@ -186,6 +186,13 @@ Em **Atualizar** (Administrador e Técnico) você escreve um comentário e marca
 **Reconhecer este alarme**. O alarme reconhecido fica listrado, com o selo verde de quem
 reconheceu. Dá para desfazer o reconhecimento. O Visualizador só vê o histórico.
 
+**Regras de alarme** (Administração → Regras de alarme, Administrador e Técnico): para cada tipo
+de alarme (link caiu, queda em massa de PPPoE, RB sem resposta, link cheio, OLT, PON sem ONU,
+verificações de host) você liga ou desliga e escolhe a classe: **Atenção**, **Crítico** ou
+**Desastre**. Desligado, o alerta só fica no registro de eventos: não aparece em Alarmes e não
+manda e-mail nem Telegram. No cadastro do host, cada verificação pode ter classe própria ou
+"Não alarmar".
+
 O menu lateral recolhe para só os ícones no botão `‹` do topo; o navegador lembra a escolha.
 
 ## 6. Segurança

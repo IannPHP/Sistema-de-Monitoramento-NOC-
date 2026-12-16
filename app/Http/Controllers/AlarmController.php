@@ -34,7 +34,9 @@ class AlarmController extends Controller
         $open = Alarm::whereNull('resolved_at');
         $summary = [
             'ativos' => (clone $open)->count(),
-            'criticos' => (clone $open)->where('level', 'critico')->count(),
+            'desastre' => (clone $open)->where('level', 'desastre')->count(),
+            'critico' => (clone $open)->where('level', 'critico')->count(),
+            'atencao' => (clone $open)->where('level', 'atencao')->count(),
             'pendentes' => (clone $open)->whereNull('acked_at')->count(),
         ];
 

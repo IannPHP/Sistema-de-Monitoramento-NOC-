@@ -32,7 +32,7 @@ class Monitor
         Log::info("[{$level}] {$source}: {$message}");
         $a = config('noc.alerts');
         if ($a['telegram_token'] && $a['telegram_chat_id'] && $level !== 'info') {
-            $icon = ['critico' => '🔴', 'aviso' => '🟠', 'ok' => '🟢'][$level] ?? '';
+            $icon = ['desastre' => '🔴', 'critico' => '🟠', 'atencao' => '🟡', 'ok' => '🟢'][$level] ?? '';
             try {
                 Http::timeout(10)->asForm()->post("https://api.telegram.org/bot{$a['telegram_token']}/sendMessage", [
                     'chat_id' => $a['telegram_chat_id'],
@@ -75,6 +75,7 @@ class Monitor
     public function tick(): void
     {
         $now = time();
+        \App\Models\AlarmRule::forget();   // mudanças na Administração valem no próximo ciclo
         $devices = Device::where('active', true)->get();
         $seen = [];
         foreach ($devices as $d) {

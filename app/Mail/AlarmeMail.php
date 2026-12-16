@@ -13,8 +13,9 @@ use Illuminate\Mail\Mailables\Envelope;
 class AlarmeMail extends Mailable
 {
     public const LEVELS = [
-        'critico' => ['CRÍTICO', '#d93b3c'],
-        'aviso' => ['ATENÇÃO', '#c27c00'],
+        'desastre' => ['DESASTRE', '#c62828'],
+        'critico' => ['CRÍTICO', '#e0592a'],
+        'atencao' => ['ATENÇÃO', '#c99500'],
         'ok' => ['NORMALIZADO', '#0a8f1e'],
         'info' => ['AVISO', '#3b70a2'],
         'teste' => ['TESTE', '#3b70a2'],

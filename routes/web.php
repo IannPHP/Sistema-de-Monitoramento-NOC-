@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AlarmRuleController;
 use App\Http\Controllers\Admin\ContactController;
 use App\Http\Controllers\AlarmController;
 use App\Http\Controllers\Admin\DeviceController;
@@ -44,6 +45,10 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
         Route::put('equipamentos/{device}', [DeviceController::class, 'update'])->name('devices.update');
         Route::delete('equipamentos/{device}', [DeviceController::class, 'destroy'])->name('devices.destroy');
         Route::post('equipamentos/{device}/testar', [DeviceController::class, 'test'])->name('devices.test')->middleware('throttle:10,1');
+
+        Route::get('regras-de-alarme', [AlarmRuleController::class, 'index'])->name('rules.index');
+        Route::put('regras-de-alarme', [AlarmRuleController::class, 'update'])->name('rules.update');
+        Route::post('regras-de-alarme/padrao', [AlarmRuleController::class, 'reset'])->name('rules.reset');
 
         Route::get('notificacoes', [ContactController::class, 'index'])->name('contacts.index');
         Route::get('notificacoes/nova', [ContactController::class, 'create'])->name('contacts.create');

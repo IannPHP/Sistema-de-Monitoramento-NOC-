@@ -77,7 +77,7 @@
   <section class="fs" data-type="host">
     <h2>Verificações <span class="hint">o que o sistema confere neste host, cada uma no seu intervalo</span></h2>
     <div id="checks">
-      @foreach (old('checks', $device->checks->map(fn ($c) => ['id' => $c->id, 'type' => $c->type, 'name' => $c->name, 'interval_s' => $c->interval_s, 'category' => $c->category, 'active' => $c->active] + ($c->params ?? []))->all()) as $i => $c)
+      @foreach (old('checks', $device->checks->map(fn ($c) => ['id' => $c->id, 'type' => $c->type, 'name' => $c->name, 'interval_s' => $c->interval_s, 'category' => $c->category, 'severity' => $c->severity, 'active' => $c->active] + ($c->params ?? []))->all()) as $i => $c)
         @include('admin.devices.check', ['i' => $i, 'c' => $c])
       @endforeach
     </div>

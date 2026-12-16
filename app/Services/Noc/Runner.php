@@ -2,6 +2,7 @@
 
 namespace App\Services\Noc;
 
+use App\Models\AlarmRule;
 use App\Models\Device;
 use Throwable;
 
@@ -10,7 +11,7 @@ use Throwable;
  */
 abstract class Runner
 {
-    /** @var array<string, array{active: bool, level: string, source: string, message: string, key: string, category: string}> */
+    /** @var array<string, array{active: bool, rule: string, override: ?string, source: string, message: string, key: string, category: string}> */
     protected array $flags = [];
 
     protected ?string $error = null;
@@ -34,17 +35,31 @@ abstract class Runner
         Store::writeSamples($ts, $out);
     }
 
-    /** Liga/desliga um alerta, avisando só quando muda. */
-    protected function flag(string $key, bool $active, string $level, string $on, string $off, string $category = 'outros', array $details = []): void
+    /**
+     * Liga/desliga um alerta, avisando só quando muda.
+     * $rule é o tipo de alarme (AlarmRule::RULES): a Administração decide se ele alarma e com qual classe.
+     * $override é a classe própria de uma verificação de host (null = a da regra, "off" = não alarma).
+     */
+    protected function flag(string $key, bool $active, string $rule, string $on, string $off, string $category = 'outros', array $details = [], ?string $override = null): void
     {
         $was = $this->flags[$key]['active'] ?? false;
-        if ($active && ! $was) {
-            $this->monitor->notify($level, $this->device->name, $on, $category, $details, $this->device);
-        } elseif (! $active && $was) {
+        $r = AlarmRule::resolve($rule, $override);
+        if ($r['active'] && $active && ! $was) {
+            $this->monitor->notify($r['level'], $this->device->name, $on, $category, $details, $this->device);
+        } elseif ($r['active'] && ! $active && $was) {
             $this->monitor->notify('ok', $this->device->name, $off, $category, $details, $this->device);
+        } elseif (! $r['active'] && $active !== $was) {
+            // não alarma: fica só no registro de eventos
+            Store::addEvent($active ? 'info' : 'ok', $this->device->name, $active ? $on : $off);
         }
-        $this->flags[$key] = ['active' => $active, 'level' => $level, 'source' => $this->device->name, 'message' => $on,
-            'key' => $key, 'category' => $category];
+        $this->flags[$key] = ['active' => $active, 'rule' => $rule, 'override' => $override, 'source' => $this->device->name,
+            'message' => $on, 'key' => $key, 'category' => $category];
+    }
+
+    /** Tipo de alarme da falta de resposta deste equipamento. */
+    protected function failRule(): string
+    {
+        return 'host_sem_resposta';
     }
 
     private int $failures = 0;
@@ -62,9 +77,12 @@ abstract class Runner
         if (++$this->failures < 2) {
             return;
         }
-        if ($this->error === null) {
-            $this->monitor->notify('critico', $this->device->name, "Sem resposta na coleta: {$msg}", $this->failCategory(),
+        $r = AlarmRule::resolve($this->failRule());
+        if ($this->error === null && $r['active']) {
+            $this->monitor->notify($r['level'], $this->device->name, "Sem resposta na coleta: {$msg}", $this->failCategory(),
                 ['Endereço' => $this->device->host.($this->device->port ? ':'.$this->device->port : ''), 'Erro' => $msg], $this->device);
+        } elseif ($this->error === null) {
+            Store::addEvent('info', $this->device->name, "Sem resposta na coleta: {$msg}");
         }
         $this->error = $msg;
         Store::setState($this->key('erro'), $msg);
@@ -74,7 +92,11 @@ abstract class Runner
     {
         $this->failures = 0;
         if ($this->error !== null) {
-            $this->monitor->notify('ok', $this->device->name, 'Voltou a responder: coleta normalizada', $this->failCategory(), [], $this->device);
+            if (AlarmRule::resolve($this->failRule())['active']) {
+                $this->monitor->notify('ok', $this->device->name, 'Voltou a responder: coleta normalizada', $this->failCategory(), [], $this->device);
+            } else {
+                Store::addEvent('ok', $this->device->name, 'Voltou a responder: coleta normalizada');
+            }
             $this->error = null;
         }
         Store::setState($this->key('erro'), null);
@@ -85,13 +107,16 @@ abstract class Runner
     {
         $out = [];
         foreach ($this->flags as $f) {
-            if ($f['active']) {
-                $out[] = $f + ['device_id' => $this->device->id];
+            $r = AlarmRule::resolve($f['rule'], $f['override']);
+            if ($f['active'] && $r['active']) {
+                $out[] = ['level' => $r['level'], 'source' => $f['source'], 'message' => $f['message'], 'key' => $f['key'],
+                    'category' => $f['category'], 'rule' => $f['rule'], 'device_id' => $this->device->id];
             }
         }
-        if ($this->error !== null) {
-            $out[] = ['level' => 'critico', 'source' => $this->device->name, 'message' => "Sem resposta na coleta: {$this->error}",
-                'device_id' => $this->device->id, 'key' => 'erro', 'category' => $this->failCategory()];
+        $r = AlarmRule::resolve($this->failRule());
+        if ($this->error !== null && $r['active']) {
+            $out[] = ['level' => $r['level'], 'source' => $this->device->name, 'message' => "Sem resposta na coleta: {$this->error}",
+                'device_id' => $this->device->id, 'key' => 'erro', 'category' => $this->failCategory(), 'rule' => $this->failRule()];
         }
 
         return $out;

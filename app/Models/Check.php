@@ -11,7 +11,7 @@ class Check extends Model
 {
     protected $table = 'noc_checks';
 
-    protected $fillable = ['device_id', 'type', 'name', 'params', 'interval_s', 'category', 'active', 'position'];
+    protected $fillable = ['device_id', 'type', 'name', 'params', 'interval_s', 'category', 'severity', 'active', 'position'];
 
     protected $attributes = ['active' => true, 'interval_s' => 60, 'category' => 'equipamento', 'params' => '{}'];
 

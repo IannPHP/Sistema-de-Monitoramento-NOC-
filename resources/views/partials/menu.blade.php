@@ -2,7 +2,7 @@
   $u = auth()->user();
   $alarmOpen = \App\Models\Alarm::whereNull('resolved_at')->whereNull('acked_at');
   $alarmCount = (clone $alarmOpen)->count();
-  $alarmCrit = $alarmCount && (clone $alarmOpen)->where('level', 'critico')->exists();
+  $alarmCrit = $alarmCount && (clone $alarmOpen)->whereIn('level', ['critico', 'desastre'])->exists();
   $inAdmin = request()->routeIs('admin.*');
   $ico = [
     'painel' => '<path d="M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z"/>',
@@ -40,6 +40,7 @@
       <details class="sm-group" @if ($inAdmin) open @endif>
         <summary @class(['on' => $inAdmin]) title="Administração">{!! $svg('admin') !!}<span>Administração</span><i class="sm-caret"></i></summary>
         <a href="{{ route('admin.devices.index') }}" @class(['on' => request()->routeIs('admin.devices.*')])><span>Equipamentos</span></a>
+        <a href="{{ route('admin.rules.index') }}" @class(['on' => request()->routeIs('admin.rules.*')])><span>Regras de alarme</span></a>
         <a href="{{ route('admin.contacts.index') }}" @class(['on' => request()->routeIs('admin.contacts.*')])><span>Notificações</span></a>
         @if ($u->isAdmin())
           <a href="{{ route('admin.users.index') }}" @class(['on' => request()->routeIs('admin.users.*')])><span>Usuários</span></a>

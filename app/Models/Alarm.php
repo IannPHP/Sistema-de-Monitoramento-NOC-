@@ -18,7 +18,14 @@ class Alarm extends Model
     protected $fillable = ['device_id', 'source', 'key', 'level', 'category', 'message', 'started_at', 'resolved_at',
         'acked_at', 'acked_by', 'acked_by_name'];
 
-    public const LEVELS = ['critico' => 'Crítico', 'aviso' => 'Aviso'];
+    /** Classes de alarme, da mais leve para a mais grave (como no Zabbix). */
+    public const LEVELS = ['atencao' => 'Atenção', 'critico' => 'Crítico', 'desastre' => 'Desastre'];
+
+    public const LEVEL_HELP = [
+        'atencao' => 'Precisa de atenção, mas o serviço continua no ar',
+        'critico' => 'Parte da rede parada ou em risco',
+        'desastre' => 'Muitos clientes sem serviço: agir na hora',
+    ];
 
     protected function casts(): array
     {

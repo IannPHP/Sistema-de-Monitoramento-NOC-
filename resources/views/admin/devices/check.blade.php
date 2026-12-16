@@ -15,6 +15,13 @@
     </div>
     <div class="field"><label>Nome</label><input name="checks[{{ $i }}][name]" value="{{ $v('name') }}" maxlength="80" data-cname placeholder="Ex.: Ping do roteador"></div>
     <div class="field small"><label>A cada (s)</label><input name="checks[{{ $i }}][interval_s]" type="number" min="10" max="86400" value="{{ $v('interval_s', 60) }}" data-interval></div>
+    <div class="field"><label>Classe do alarme</label>
+      <select name="checks[{{ $i }}][severity]">
+        <option value="" @selected(! $v('severity'))>Padrão das regras</option>
+        @foreach (\App\Models\Alarm::LEVELS as $k => $label)<option value="{{ $k }}" @selected($v('severity') === $k)>{{ $label }}</option>@endforeach
+        <option value="off" @selected($v('severity') === 'off')>Não alarmar</option>
+      </select>
+    </div>
     <div class="field"><label>Avisar como</label>
       <select name="checks[{{ $i }}][category]">
         @foreach (\App\Models\Contact::EVENTS as $k => $label)

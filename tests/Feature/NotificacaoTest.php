@@ -58,7 +58,7 @@ class NotificacaoTest extends TestCase
         $runner->failed(new \RuntimeException('timeout'));
         Mail::assertNothingSent();
         $runner->failed(new \RuntimeException('timeout'));
-        Mail::assertSent(AlarmeMail::class, fn ($m) => $m->category === 'link' && $m->level === 'critico');
+        Mail::assertSent(AlarmeMail::class, fn ($m) => $m->category === 'link' && $m->level === 'desastre');
     }
 
     public function test_admin_cadastra_contato_e_envia_teste(): void

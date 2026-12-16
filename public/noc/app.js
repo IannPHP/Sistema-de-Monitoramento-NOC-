@@ -353,7 +353,7 @@
   async function loadEvents() {
     try {
       const ev = await API.get("events?limit=80");
-      const lvName = { critico: "CRÍTICO", aviso: "AVISO", ok: "NORMAL", info: "INFO" };
+      const lvName = { desastre: "DESASTRE", critico: "CRÍTICO", atencao: "ATENÇÃO", aviso: "ATENÇÃO", ok: "NORMAL", info: "INFO" };
       $("events").innerHTML = ev.map((e) => `<li><time class="num">${fullFmt.format(e.ts * 1000)}</time>
         <div><span class="lv ${esc(e.level)}">${lvName[e.level] || esc(e.level)}</span><span class="src">${esc(e.source)}</span>${esc(e.message)}</div></li>`).join("") ||
         `<li class="empty">Nenhum evento registrado</li>`;

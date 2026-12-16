@@ -1,0 +1,87 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * Regra de alarme: se um tipo de alerta alarma (tela de Alarmes, e-mail e Telegram) e com qual classe.
+ * Sem linha no banco vale o padrão de RULES.
+ */
+class AlarmRule extends Model
+{
+    protected $table = 'noc_alarm_rules';
+
+    protected $primaryKey = 'code';
+
+    public $incrementing = false;
+
+    protected $keyType = 'string';
+
+    protected $fillable = ['code', 'active', 'level'];
+
+    /** código => [nome, onde, classe padrão, explicação] */
+    public const RULES = [
+        'link_caiu' => ['Porta do link caiu', 'RB MikroTik', 'desastre', 'A interface do link na RB ficou sem conexão.'],
+        'pppoe_queda' => ['Queda em massa de PPPoE', 'RB MikroTik', 'desastre', 'Muitas sessões PPPoE caíram de uma vez entre duas coletas.'],
+        'rb_sem_resposta' => ['RB sem resposta', 'RB MikroTik', 'desastre', 'O painel não conseguiu entrar na RB por SSH em 2 coletas seguidas (de fora, costuma ser queda do link).'],
+        'link_cheio' => ['Link acima do limite de uso', 'RB MikroTik', 'atencao', 'O uso do link passou do limite configurado na RB (padrão 90%).'],
+        'olt_sem_ping' => ['OLT não responde ao ping', 'OLT', 'critico', 'A OLT parou de responder ao ping.'],
+        'olt_sem_resposta' => ['OLT sem resposta na coleta', 'OLT', 'critico', 'O painel não conseguiu ler a OLT por Telnet em 2 coletas seguidas.'],
+        'pon_sem_onu' => ['PON sem nenhuma ONU online', 'OLT', 'critico', 'Todas as ONUs de uma PON ficaram offline: possível rompimento de fibra.'],
+        'host_falha' => ['Verificação de host falhou', 'Hosts', 'critico', 'Ping, porta TCP, site, interface SNMP ou valor SNMP falhou 2 vezes seguidas.'],
+        'host_limite' => ['Verificação de host passou do limite', 'Hosts', 'atencao', 'Tempo de resposta, perda, uso da porta ou valor SNMP fora do limite.'],
+        'host_sem_resposta' => ['Host sem resposta na coleta', 'Hosts', 'critico', 'Erro ao rodar as verificações do host em 2 coletas seguidas.'],
+    ];
+
+    /** @var array<string, array{active: bool, level: string}>|null */
+    private static ?array $cache = null;
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => self::$cache = null);
+        static::deleted(fn () => self::$cache = null);
+    }
+
+    protected function casts(): array
+    {
+        return ['active' => 'boolean'];
+    }
+
+    public static function forget(): void
+    {
+        self::$cache = null;
+    }
+
+    /** @return array<string, array{active: bool, level: string}> todas as regras, já com o padrão */
+    public static function all_(): array
+    {
+        if (self::$cache === null) {
+            $saved = self::query()->get()->keyBy('code');
+            self::$cache = [];
+            foreach (self::RULES as $code => [, , $level]) {
+                $r = $saved->get($code);
+                self::$cache[$code] = ['active' => $r ? $r->active : true,
+                    'level' => $r && isset(Alarm::LEVELS[$r->level]) ? $r->level : $level];
+            }
+        }
+
+        return self::$cache;
+    }
+
+    /**
+     * Se alarma e com qual classe. $override vem de uma verificação de host:
+     * null = segue a regra, "off" = não alarma, ou uma classe própria.
+     *
+     * @return array{active: bool, level: string}
+     */
+    public static function resolve(string $code, ?string $override = null): array
+    {
+        $r = self::all_()[$code] ?? ['active' => true, 'level' => 'critico'];
+        if ($override === 'off') {
+            return ['active' => false, 'level' => $r['level']];
+        }
+
+        return ['active' => $r['active'], 'level' => isset(Alarm::LEVELS[$override ?? '']) ? $override : $r['level']];
+    }
+}

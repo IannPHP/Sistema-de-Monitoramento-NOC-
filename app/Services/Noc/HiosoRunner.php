@@ -21,6 +21,11 @@ class HiosoRunner extends Runner
         $this->olt = new HiosoOlt($device->hiosoConfig());
     }
 
+    protected function failRule(): string
+    {
+        return 'olt_sem_resposta';
+    }
+
     public function tick(int $now): void
     {
         $cfg = $this->device->hiosoConfig();
@@ -29,7 +34,7 @@ class HiosoRunner extends Runner
         $samples = ['olt.ping_ms' => $ping['ms'], 'olt.loss_pct' => $ping['loss'], 'olt.up' => $up ? 1 : 0];
         [, $prev] = Store::getState($this->key('olt'));
         $state = array_merge($prev ?: [], ['up' => $up, 'ping_ms' => $ping['ms'], 'loss_pct' => $ping['loss']]);
-        $this->flag('olt_down', ! $up, 'critico', 'OLT não responde ao ping', 'OLT respondendo novamente', 'equipamento');
+        $this->flag('olt_down', ! $up, 'olt_sem_ping', 'OLT não responde ao ping', 'OLT respondendo novamente', 'equipamento');
 
         if ($now - $this->lastTelnet >= $cfg['poll_seconds']) {
             $this->lastTelnet = $now;
@@ -65,7 +70,7 @@ class HiosoRunner extends Runner
                     $went[] = $id;
                 }
                 if ($o['online'] && $o['rx_dbm'] !== null && $o['rx_dbm'] < $cfg['weak_dbm'] && ! (($before['rx_dbm'] ?? 0) < $cfg['weak_dbm'])) {
-                    Store::addEvent('aviso', $name, sprintf('ONU %s%s com sinal fraco (%s dBm)', $id,
+                    Store::addEvent('atencao', $name, sprintf('ONU %s%s com sinal fraco (%s dBm)', $id,
                         $o['name'] ? " ({$o['name']})" : '', number_format($o['rx_dbm'], 1, ',', '')));
                 }
             }
@@ -74,7 +79,7 @@ class HiosoRunner extends Runner
             }
         }
         foreach ($sum['pons'] as $p) {
-            $this->flag('pon_'.$p['pon'], $p['online'] === 0 && $p['offline'] > 0, 'critico',
+            $this->flag('pon_'.$p['pon'], $p['online'] === 0 && $p['offline'] > 0, 'pon_sem_onu',
                 "PON {$p['pon']} sem nenhuma ONU online (possível rompimento de fibra)",
                 "PON {$p['pon']} voltou: {$p['online']} ONUs online");
         }

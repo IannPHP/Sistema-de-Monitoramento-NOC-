@@ -55,7 +55,8 @@
   function sigClass(dbm, weak) { return dbm == null ? "" : dbm < weak ? "bad" : dbm < weak + 3 ? "mid" : "good"; }
 
   // ---------------------------------------------------------------- estado
-  let range = localStorage.getItem("noc.range") || "24h";
+  // sempre abre em 1h (pedido do Jose Ian); a troca vale só enquanto a página estiver aberta
+  let range = "1h";
   const sel = { rb: localStorage.getItem("noc.rb") || "", olt: localStorage.getItem("noc.olt") || "" };
   const q = (path) => path + (path.includes("?") ? "&" : "?") + `rb=${encodeURIComponent(sel.rb)}&olt=${encodeURIComponent(sel.olt)}`;
   let weakDbm = -27;
@@ -65,7 +66,6 @@
     b.classList.toggle("on", b.dataset.r === range);
     b.onclick = () => {
       range = b.dataset.r;
-      localStorage.setItem("noc.range", range);
       document.querySelectorAll("#ranges button").forEach((x) => x.classList.toggle("on", x === b));
       loadSeries();
     };

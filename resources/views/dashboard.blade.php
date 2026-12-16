@@ -19,7 +19,7 @@
     <select id="selOlt" aria-label="OLT" hidden></select>
   </div>
   <div class="ranges" id="ranges">
-    <button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" class="on">24h</button>
+    <button data-r="1h" class="on">1h</button><button data-r="6h">6h</button><button data-r="24h">24h</button>
     <button data-r="7d">7 dias</button><button data-r="30d">30 dias</button>
   </div>
   <div class="live"><span class="dot" id="dot"></span><span id="updated">conectando…</span></div>

@@ -82,8 +82,14 @@ class DeviceTester
                 continue;
             }
             $r = $eq[$ip] ?? null;
-            $pingRows[] = ["Equipamento {$label} ({$ip})", ! $r || $r['error'] !== null ? 'Falhou: '.($r['error'] ?? 'sem resposta')
-                : ($r['received'] ? 'respondeu'.($r['rtt'] !== null ? ' · '.number_format($r['rtt'], 1, ',', '').' ms' : '') : 'NÃO RESPONDEU')).$fila];
+            if (! $r || $r['error'] !== null) {
+                $res = 'Falhou: '.($r['error'] ?? 'sem resposta');
+            } elseif ($r['received']) {
+                $res = 'respondeu'.($r['rtt'] !== null ? ' · '.number_format($r['rtt'], 1, ',', '').' ms' : '');
+            } else {
+                $res = 'NÃO RESPONDEU';
+            }
+            $pingRows[] = ["Equipamento {$label} ({$ip})", $res.$fila];
         }
         foreach ($cfg['olt_ports'] as [$label, $iface]) {
             $pingRows[] = ["Porta da OLT {$label}", isset($p['ifaces'][$iface]) ? ($p['ifaces'][$iface]['running'] ? "{$iface}: no ar" : "{$iface}: SEM LINK") : "{$iface}: NÃO ENCONTRADA"];

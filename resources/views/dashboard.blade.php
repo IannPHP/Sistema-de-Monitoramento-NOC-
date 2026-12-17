@@ -34,31 +34,27 @@
 <main>
   <div class="banner info" id="setup">Nenhum equipamento cadastrado ainda. @if (auth()->user()->canManageDevices())<a href="{{ route('admin.devices.create') }}">Cadastre a RB e a OLT na Administração</a>.@else Peça para um administrador cadastrar a RB e a OLT.@endif</div>
 
-  <section class="tiles">
-    <div class="tile" id="tile-link">
-      <div class="label"><span class="one">Link <span id="wanif">ether1</span></span><span class="many">Links</span></div>
+  <section class="tiles" id="tiles">
+    <div class="tile wt" id="tile-link">
+      <div class="label">Link <span id="wanif">ether1</span></div>
       <div><span class="status unk" id="wanstatus">—</span></div>
       <div class="sub" id="wanlink">—</div>
-      <ul class="tlinks" id="tl-link" hidden></ul>
     </div>
-    <div class="tile">
+    <div class="tile wt">
       <div class="label"><span class="sw" style="background:var(--down)"></span>Download agora</div>
       <div class="value num" id="rx">—</div>
       <div class="meter"><i id="rxbar" style="width:0"></i></div>
       <div class="sub" id="rxpct">— da capacidade</div>
-      <ul class="tlinks" id="tl-dn" hidden></ul>
     </div>
-    <div class="tile">
+    <div class="tile wt">
       <div class="label"><span class="sw" style="background:var(--up)"></span>Upload agora</div>
       <div class="value num" id="tx">—</div>
       <div class="sub" id="peak">Pico hoje: —</div>
-      <ul class="tlinks" id="tl-up" hidden></ul>
     </div>
-    <div class="tile">
+    <div class="tile wt">
       <div class="label">Consumo hoje</div>
       <div class="value num" id="today">—</div>
       <div class="sub" id="todaysub">↓ — · ↑ —</div>
-      <ul class="tlinks" id="tl-today" hidden></ul>
     </div>
     <div data-need="pppoe" class="tile">
       <div class="label">Clientes PPPoE</div>
@@ -89,7 +85,7 @@
       <div class="panel">
         <h2>Tráfego do link <span id="wanif2">ether1</span>
           <span class="hint right" id="wanhint"></span></h2>
-        <div class="chart tall" id="c-wan"></div>
+        <div class="chart" id="c-wan"></div>
       </div>
     </div>
     </div>
@@ -113,17 +109,15 @@
     <div class="panel span-6 rbping" hidden>
       <h2>Perda de pacotes <span class="hint">ping feito pela RB</span></h2>
       <div class="pingnow" id="pingnow"></div>
-      <div class="chart" id="c-rbloss" style="min-height:180px"></div>
+      <div class="chart" id="c-rbloss"></div>
     </div>
     <div class="panel span-6 rbping" hidden>
       <h2>Latência <span class="hint">média dos pings da RB</span></h2>
-      <div class="legend wrap rbping-legend"></div>
-      <div class="chart" id="c-rbrtt" style="min-height:220px"></div>
+      <div class="chart" id="c-rbrtt"></div>
     </div>
 
     <div class="panel span-8">
       <h2>Consumo diário do link <span class="hint">últimos 30 dias</span>
-        <span class="legend"><span><i style="background:var(--down)"></i>Download</span><span><i style="background:var(--up)"></i>Upload</span></span>
         <span class="hint right num" id="monthtotal"></span></h2>
       <div class="chart" id="c-usage"></div>
     </div>
@@ -176,12 +170,12 @@
 
     <div data-need="olt" class="panel span-6">
       <h2>Latência até a OLT <span class="hint" id="pinghint">ping (ms)</span></h2>
-      <div class="chart" id="c-ping" style="min-height:180px"></div>
+      <div class="chart" id="c-ping"></div>
     </div>
     <div class="panel span-6" id="rbpanel">
       <h2>Roteador (RB) <span class="hint" id="rbname"></span>
-        <span class="legend"><span><i style="background:var(--down)"></i>CPU %</span><span><i style="background:#9887ef"></i>Memória %</span></span></h2>
-      <div class="chart" id="c-rb" style="min-height:180px"></div>
+</h2>
+      <div class="chart" id="c-rb"></div>
     </div>
   </section>
 </main>

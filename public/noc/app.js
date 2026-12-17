@@ -103,9 +103,11 @@
     };
   }
 
+  // altura padrão dos gráficos (compacto, estilo Grafana)
+  const CH = window.innerWidth <= 760 ? 190 : 170;
   function makeChart(el, series, fmt, opts = {}) {
     const box = $(el);
-    const height = opts.height || box.clientHeight || 220;
+    const height = opts.height || CH;
     const o = {
       width: box.clientWidth,
       height,
@@ -143,6 +145,14 @@
     const u = new uPlot(o, [[]].concat(series.map(() => [])), box);
     u._daily = !!opts.daily;
     charts[el] = u;
+    // acompanha a largura do painel (zoom, menu recolhido, painel que aparece depois)
+    if (!box._ro) {
+      box._ro = new ResizeObserver(() => {
+        const c = charts[el], w = box.clientWidth;
+        if (c && w && Math.abs(c.width - w) > 1) c.setSize({ width: w, height: c.height });
+      });
+      box._ro.observe(box);
+    }
     return u;
   }
 
@@ -150,12 +160,17 @@
   // Auto: quando um pico é muito maior que o tráfego normal (ex.: speedtest), passa para escala log, para o tráfego
   // de poucos bps/Kbps não virar uma linha reta no zero. Linear e Log ficam fixos (lembra no navegador).
   const traffic = {};
-  // altura dos gráficos de link (compacto, estilo Grafana)
-  const LINK_H = window.innerWidth <= 760 ? 190 : 170;
   function trafficChart(el, series, opts) {
-    traffic[el] = { series, opts, data: null, log: false, mode: localStorage.getItem("noc.scale." + el) || "auto" };
-    makeChart(el, series, (v) => bps(v), { ...opts, thin: true });
+    traffic[el] = { series, opts, fmt: (v) => bps(v), scale: true, data: null, log: false, mode: localStorage.getItem("noc.scale." + el) || "auto" };
+    makeChart(el, series, traffic[el].fmt, { ...opts, thin: true });
     trafficTable(el);
+  }
+  // os demais gráficos (PPPoE, ping, CPU, consumo diário...) no mesmo padrão: linha fina, altura baixa e tabela Mín/Máx/Atual
+  function gChart(el, series, fmt, opts = {}) {
+    traffic[el] = { series, opts, fmt, scale: false, data: null, log: false, mode: "linear" };
+    makeChart(el, series, fmt, { ...opts, thin: true });
+    trafficTable(el);
+    return charts[el];
   }
   function needsLog(data) {
     const v = [];
@@ -168,10 +183,10 @@
   function setTraffic(el, data) {
     const t = traffic[el];
     t.data = data;
-    const log = t.mode === "log" || (t.mode === "auto" && needsLog(data));
-    if (log !== t.log || !charts[el]) {
+    const log = t.scale && (t.mode === "log" || (t.mode === "auto" && needsLog(data)));
+    if (t.scale && (log !== t.log || !charts[el])) {
       t.log = log;
-      makeChart(el, t.series, (v) => bps(v), { ...t.opts, thin: true, log });
+      makeChart(el, t.series, t.fmt, { ...t.opts, thin: true, log });
     }
     const u = charts[el];
     u._raw = data;
@@ -196,11 +211,13 @@
     const rows = t.series.map((s, i) => {
       const v = (t.data?.[i + 1] || []).filter((x) => x != null);
       const last = v.length ? v[v.length - 1] : null;
-      return `<tr><td><i style="background:${s.color}"></i>${esc(s.label)}</td><td>${v.length ? bps(Math.min(...v)) : "—"}</td><td>${v.length ? bps(Math.max(...v)) : "—"}</td><td><b>${bps(last)}</b></td></tr>`;
+      const f = (x) => (x == null ? "—" : t.fmt(x));
+      return `<tr><td><i style="background:${s.color}"></i>${esc(s.label)}</td><td>${v.length ? f(Math.min(...v)) : "—"}</td><td>${v.length ? f(Math.max(...v)) : "—"}</td><td><b>${f(last)}</b></td></tr>`;
     }).join("");
     const modes = [["auto", "Auto"], ["linear", "Linear"], ["log", "Log"]];
     const scl = `Escala ${modes.map(([m, n]) => `<button type="button" data-m="${m}" class="${t.mode === m ? "on" : ""}">${n}${m === "auto" && t.mode === "auto" && t.log ? " (log)" : ""}</button>`).join("")}`;
-    tb.innerHTML = `<table><thead><tr><th>Nome</th><th>Mín</th><th>Máx</th><th>Atual</th></tr></thead><tbody>${rows}</tbody></table>`;
+    tb.innerHTML = `<table><thead><tr><th>Nome</th><th>Mín</th><th>Máx</th><th>${t.opts.lastLabel || "Atual"}</th></tr></thead><tbody>${rows}</tbody></table>`;
+    if (!t.scale) return;
     // botões de escala no título do painel (economiza altura, como no Grafana)
     const h2 = box.closest(".panel")?.querySelector("h2");
     let sc = h2?.querySelector(".scl");
@@ -222,15 +239,15 @@
   }
 
   function initCharts() {
-    trafficChart("c-wan", [{ label: "Download (entrada)", color: C.down }, { label: "Upload (saída)", color: C.up }], { height: LINK_H });
-    makeChart("c-pppoe", [{ label: "Online", color: C.down }], (v) => (v == null ? "—" : nf0.format(v)), { yMin: null });
+    trafficChart("c-wan", [{ label: "Download (entrada)", color: C.down }, { label: "Upload (saída)", color: C.up }], {});
+    gChart("c-pppoe", [{ label: "Clientes online", color: C.down }], (v) => (v == null ? "—" : nf0.format(v)), { yMin: null });
     trafficChart("c-olt", [{ label: "Download", color: C.down }, { label: "Upload", color: C.up }], {});
-    makeChart("c-onu", [{ label: "ONUs online", color: C.down }], (v) => (v == null ? "—" : nf0.format(v)), { yMin: null });
-    makeChart("c-ping", [{ label: "Ping", color: C.down }], (v) => (v == null ? "—" : nf1.format(v) + " ms"), { height: 180 });
-    makeChart("c-rb", [{ label: "CPU", color: C.down, fill: false }, { label: "Memória", color: C.violet, fill: false }],
-      (v) => (v == null ? "—" : nf0.format(v) + "%"), { height: 180 });
-    makeChart("c-usage", [{ label: "Download", color: C.down, align: -1 }, { label: "Upload", color: C.up, align: 1 }],
-      (v) => bytes(v), { bars: true, daily: true, xValues: (u, v) => v.map((t) => dayFmt.format(t * 1000)) });
+    gChart("c-onu", [{ label: "ONUs online", color: C.down }], (v) => (v == null ? "—" : nf0.format(v)), { yMin: null });
+    gChart("c-ping", [{ label: "Latência até a OLT", color: C.down }], (v) => (v == null ? "—" : nf1.format(v) + " ms"));
+    gChart("c-rb", [{ label: "CPU", color: C.down, fill: false }, { label: "Memória", color: C.violet, fill: false }],
+      (v) => (v == null ? "—" : nf0.format(v) + "%"));
+    gChart("c-usage", [{ label: "Download", color: C.down, align: -1 }, { label: "Upload", color: C.up, align: 1 }],
+      (v) => bytes(v), { bars: true, daily: true, lastLabel: "Hoje", height: window.innerWidth <= 760 ? 190 : 240, xValues: (u, v) => v.map((t) => dayFmt.format(t * 1000)) });
     // gráficos de PPPoE e ONUs: eixo y livre (não começa em zero)
     ["c-pppoe", "c-onu"].forEach((id) => {
       charts[id].scales.y.range = (u, min, max) => {
@@ -256,9 +273,9 @@
     document.querySelectorAll(".rbping-legend").forEach((el) => {
       el.innerHTML = list.map((t, i) => `<span title="${esc(t)}"><i style="background:${pingColors[i]}"></i>${esc(pingNames[i] || t)}</span>`).join("");
     });
-    makeChart("c-rbloss", series, (v) => (v == null ? "—" : nf0.format(v) + "%"), { height: 180 });
+    gChart("c-rbloss", series, (v) => (v == null ? "—" : nf1.format(v) + "%"));
     charts["c-rbloss"].scales.y.range = (u, min, max) => [0, Math.max(10, Math.ceil((max || 0) * 1.15))];
-    makeChart("c-rbrtt", series, (v) => (v == null ? "—" : nf1.format(v) + " ms"), { height: 220 });
+    gChart("c-rbrtt", series, (v) => (v == null ? "—" : nf1.format(v) + " ms"));
     loadPingSeries();
     loadLinkSeries();
   }
@@ -297,7 +314,7 @@
             <span class="xst" id="xl-st-${l.key}"></span><span class="hint right" id="xl-pp-${l.key}">link extra · entrada e saída da interface</span></h2>
           <div class="chart tall" id="c-xl-${l.key}"></div>
         </div></div>`).join(""));
-      list.forEach((l) => trafficChart("c-xl-" + l.key, [{ label: "Entrada", color: C.down }, { label: "Saída", color: C.up }], { height: LINK_H }));
+      list.forEach((l) => trafficChart("c-xl-" + l.key, [{ label: "Entrada", color: C.down }, { label: "Saída", color: C.up }], {}));
       // o layout mudou: os gráficos que já existiam acompanham a nova largura
       Object.entries(charts).forEach(([id, u]) => $(id) && u.setSize({ width: $(id).clientWidth, height: u.height }));
       loadLinkSeries();
@@ -311,22 +328,27 @@
       $("xl-pp-" + l.key).textContent = [l.pppoe && pppoeTxt(l.pppoe), l.ping && lpTxt(l.ping)].filter(Boolean).join(" · ") || "link extra · entrada e saída da interface";
     });
   }
-  // cartões do topo: com links extras, o cartão do link lista o status de cada um e os de download/upload mostram cada link pelo nome
+  // cartões do topo: com links extras, um cartão por link no mesmo padrão (status, download, upload e consumo de hoje)
+  // no lugar dos cartões Link / Download / Upload / Consumo hoje do link principal
   function renderLinkTiles(w, list) {
-    ["tl-link", "tl-dn", "tl-up", "tl-today"].forEach((id) => ($(id).hidden = !list.length));
-    // com links extras, todos os links aparecem no mesmo padrão (sem o UP grande só para o principal)
-    $("tile-link").classList.toggle("multi", list.length > 0);
-    if (!list.length) return;
-    const dot = (up) => `<i class="${up === false ? "down" : up == null ? "unk" : "ok"}"></i>`;
-    const nm = (l) => `${l.icon && window.nocIcon ? nocIcon(l.icon) : ""}${esc(l.label)}`;
-    const main = { label: w.interface || "Principal", running: w.up, rx_bps: w.rx_bps, tx_bps: w.tx_bps,
-      today_rx_bytes: w.today_rx_bytes, today_tx_bytes: w.today_tx_bytes };
-    const all = [main].concat(list);
-    $("tl-link").innerHTML = all.map((l) => `<li>${dot(l.running)}<span>${nm(l)}</span><b class="${l.running === false ? "bad" : ""}">${l.running === false ? "DOWN" : l.running == null ? "—" : "UP"}</b></li>`).join("");
-    const rows = (f) => all.map((l) => `<li><span>${nm(l)}</span>${l.running === false ? `<b class="bad">DOWN</b>` : `<b>${f(l)}</b>`}</li>`).join("");
-    $("tl-dn").innerHTML = rows((l) => bps(l.rx_bps));
-    $("tl-up").innerHTML = rows((l) => bps(l.tx_bps));
-    $("tl-today").innerHTML = rows((l) => l.today_rx_bytes == null ? "—" : bytes((l.today_rx_bytes || 0) + (l.today_tx_bytes || 0)));
+    const multi = list.length > 0;
+    document.querySelectorAll("#tiles > .wt").forEach((el) => (el.hidden = multi));
+    document.querySelectorAll("#tiles > .ltile").forEach((el) => el.remove());
+    if (!multi) return;
+    const main = { label: w.interface || "Link principal", sub: w.pppoe ? pppoeTxt(w.pppoe) : w.link_rate ? `Negociado em ${w.link_rate}` : "",
+      running: w.up, rx_bps: w.rx_bps, tx_bps: w.tx_bps, today_rx_bytes: w.today_rx_bytes, today_tx_bytes: w.today_tx_bytes };
+    const html = [main].concat(list).map((l, i) => {
+      const st = l.running === false ? "down" : l.running == null ? "unk" : "ok";
+      const off = l.running === false;
+      const today = l.today_rx_bytes == null ? "—" : bytes((l.today_rx_bytes || 0) + (l.today_tx_bytes || 0));
+      const sub = i ? (l.pppoe ? pppoeTxt(l.pppoe) : l.interface) : main.sub;
+      return `<div class="tile ltile ${st}">
+        <div class="lt-h"><span class="lt-n" title="${esc(l.label)}">${l.icon && window.nocIcon ? nocIcon(l.icon) : ""}${esc(l.label)}</span><span class="xst ${st}">${off ? "DOWN" : st === "unk" ? "sem leitura" : "UP"}</span></div>
+        <div class="lt-v"><div><span>↓ Download</span><b class="num">${off ? "—" : bps(l.rx_bps, true)}</b></div><div><span>↑ Upload</span><b class="num">${off ? "—" : bps(l.tx_bps, true)}</b></div></div>
+        <div class="lt-f"><span>Hoje <b>${today}</b></span>${sub ? `<span class="lt-s" title="${esc(sub)}">${esc(sub)}</span>` : ""}</div>
+      </div>`;
+    }).join("");
+    $("tiles").insertAdjacentHTML("afterbegin", html);
   }
   async function loadLinkSeries() {
     await Promise.all(linkKeys.map(async (k) => {
@@ -341,7 +363,7 @@
     await Promise.all([["rbloss", "c-rbloss"], ["rbrtt", "c-rbrtt"]].map(async ([g, el]) => {
       try {
         const r = await API.get(q(`series?group=${g}&range=${range}`));
-        if ((r.labels || []).join(",") + "|" + (r.names || r.labels || []).join(",") === pingTargets && charts[el]) charts[el].setData([r.ts].concat(r.series));
+        if ((r.labels || []).join(",") + "|" + (r.names || r.labels || []).join(",") === pingTargets && charts[el]) setTraffic(el, [r.ts].concat(r.series));
       } catch (e) { console.warn("série", g, e); }
     }));
   }
@@ -384,7 +406,7 @@
     try {
       const rows = await API.get(q("usage?days=30"));
       const ts = rows.map((r) => Date.parse(r.day + "T12:00:00") / 1000);
-      charts["c-usage"].setData([ts, rows.map((r) => r.rx_bytes), rows.map((r) => r.tx_bytes)]);
+      setTraffic("c-usage", [ts, rows.map((r) => r.rx_bytes), rows.map((r) => r.tx_bytes)]);
       const month = new Date().toISOString().slice(0, 7);
       const tot = rows.filter((r) => r.day.startsWith(month)).reduce((a, r) => a + (r.rx_bytes || 0) + (r.tx_bytes || 0), 0);
       $("monthtotal").textContent = "No mês: " + bytes(tot);

@@ -58,8 +58,10 @@ class MikrotikSsh
         $names = array_merge([(string) $this->cfg['wan_interface']], array_column($this->cfg['link_list'] ?? [], 1));
         $out = [];
         foreach ($names as $n => $name) {
-            $out[] = ':do {:local m [/interface pppoe-client monitor [find name='.self::quoteName($name).'] once as-value]; '
-                .':put ("PPPC|'.$n.'|".($m->"status")."|".($m->"uptime")."|".($m->"local-address"))} on-error={}';
+            // só imprime se a interface for mesmo um PPPoE client (senão o link principal ethernet aparecia como "PPPoE desconectado")
+            $out[] = ':do {:local id [/interface pppoe-client find name='.self::quoteName($name).']; :if ([:len $id] > 0) do={'
+                .':local m [/interface pppoe-client monitor $id once as-value]; '
+                .':put ("PPPC|'.$n.'|".($m->"status")."|".($m->"uptime")."|".($m->"local-address"))}} on-error={}';
         }
 
         return $out;
@@ -344,6 +346,9 @@ class MikrotikSsh
                     }
                     break;
                 case 'PPPC':
+                    if (($p[2] ?? '') === '') {
+                        break;   // sem status: não é PPPoE client
+                    }
                     $pppc[(int) $p[1]] = ['status' => $p[2] ?? null, 'uptime_s' => self::uptime($p[3] ?? null), 'address' => ($p[4] ?? '') ?: null];
                     break;
                 case 'LINK':

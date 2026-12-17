@@ -291,6 +291,18 @@
       $("xl-pp-" + l.key).textContent = [l.pppoe && pppoeTxt(l.pppoe), l.ping && lpTxt(l.ping)].filter(Boolean).join(" · ") || "link extra · entrada e saída da interface";
     });
   }
+  // cartões do topo: com links extras, o cartão do link lista o status de cada um e os de download/upload mostram cada link pelo nome
+  function renderLinkTiles(w, list) {
+    ["tl-link", "tl-dn", "tl-up"].forEach((id) => ($(id).hidden = !list.length));
+    if (!list.length) return;
+    const dot = (up) => `<i class="${up === false ? "down" : up == null ? "unk" : "ok"}"></i>`;
+    const nm = (l) => `${l.icon && window.nocIcon ? nocIcon(l.icon) : ""}${esc(l.label)}`;
+    $("tl-link").innerHTML = list.map((l) => `<li>${dot(l.running)}<span>${nm(l)}</span><b class="${l.running === false ? "bad" : ""}">${l.running === false ? "DOWN" : l.running == null ? "—" : "UP"}</b></li>`).join("");
+    const rows = (k, main) => `<li><span>${esc(w.interface || "Principal")}</span><b>${bps(main)}</b></li>` +
+      list.map((l) => `<li><span>${nm(l)}</span><b>${l.running === false ? "DOWN" : bps(l[k])}</b></li>`).join("");
+    $("tl-dn").innerHTML = rows("rx_bps", w.rx_bps);
+    $("tl-up").innerHTML = rows("tx_bps", w.tx_bps);
+  }
   async function loadLinkSeries() {
     await Promise.all(linkKeys.map(async (k) => {
       try {
@@ -390,6 +402,7 @@
     renderOthers(o.others);
     renderEquip(o.equip || [], o.ports || [], o.rb);
     renderLinks(o.links || []);
+    renderLinkTiles(o.wan || {}, o.links || []);
     const f = o.features || {};
     document.body.classList.toggle("no-olt", f.olt === false);
     document.body.classList.toggle("no-pppoe", f.pppoe === false);

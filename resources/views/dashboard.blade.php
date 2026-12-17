@@ -39,17 +39,20 @@
       <div class="label">Link <span id="wanif">ether1</span></div>
       <div><span class="status unk" id="wanstatus">—</span></div>
       <div class="sub" id="wanlink">—</div>
+      <ul class="tlinks" id="tl-link" hidden></ul>
     </div>
     <div class="tile">
       <div class="label"><span class="sw" style="background:var(--down)"></span>Download agora</div>
       <div class="value num" id="rx">—</div>
       <div class="meter"><i id="rxbar" style="width:0"></i></div>
       <div class="sub" id="rxpct">— da capacidade</div>
+      <ul class="tlinks" id="tl-dn" hidden></ul>
     </div>
     <div class="tile">
       <div class="label"><span class="sw" style="background:var(--up)"></span>Upload agora</div>
       <div class="value num" id="tx">—</div>
       <div class="sub" id="peak">Pico hoje: —</div>
+      <ul class="tlinks" id="tl-up" hidden></ul>
     </div>
     <div class="tile">
       <div class="label">Consumo hoje</div>

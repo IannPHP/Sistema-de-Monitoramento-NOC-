@@ -492,7 +492,9 @@ class PingPppoeTest extends TestCase
     public function test_link_pppoe_client_e_cliente_do_pppoe_server(): void
     {
         $cfg = (new Device(['type' => 'mikrotik', 'options' => ['wan_interface' => 'PPPOE | WEB', 'extra_links' => 'BKP=pppoe-out2, POP=<pppoe-poplink>']]))->mikrotikConfig();
-        $this->assertStringContainsString('/interface pppoe-client monitor [find name="PPPOE | WEB"] once', (new MikrotikSsh($cfg))->script());
+        $this->assertStringContainsString('/interface pppoe-client find name="PPPOE | WEB"]; :if ([:len $id] > 0)', (new MikrotikSsh($cfg))->script());
+        // interface que não é PPPoE client (status vazio) não vira "PPPoE desconectado"
+        $this->assertSame([], MikrotikSsh::parse("PPPC|0|||\nLINK||")['pppc']);
         $raw = fn ($b) => "IF|PPPOE | WEB|{$b}|{$b}|true|*9\nIF|pppoe-out2|{$b}|{$b}|false|*a\n"
             ."PPPC|0|connected|2h10m5s|100.64.1.20\nPPPC|1|connecting||\nLINK||";
         $fake = new class($cfg, [$raw(1000), $raw(2000)]) extends MikrotikSsh

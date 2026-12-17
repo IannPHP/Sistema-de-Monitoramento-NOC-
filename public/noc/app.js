@@ -345,10 +345,12 @@
       $("cpu").textContent = "—"; $("rbsub").textContent = o.rb_device ? "aguardando a primeira leitura" : "nenhuma RB cadastrada"; $("rbname").textContent = "";
     }
 
-    const al = (o.alerts || []);
-    $("alert").classList.toggle("show", al.length > 0);
-    $("alert").innerHTML = al.map((a) => `⚠ ${esc(a.source)}: ${esc(a.message)}`).join("<br>")
-      + (al.length ? ` <a class="banner-link" href="/alarmes">Ver alarmes →</a>` : "");
+    // sino do topo: alarmes ativos sem reconhecimento (detalhes só na tela de Alarmes)
+    const bc = $("bellcount"), n = (o.alarms && o.alarms.count) || 0;
+    bc.hidden = n === 0;
+    bc.textContent = n > 99 ? "99+" : n;
+    bc.classList.toggle("crit", !!(o.alarms && o.alarms.crit));
+    $("bell").title = n ? `${n} alarme(s) ativo(s) sem reconhecimento` : "Nenhum alarme ativo";
 
     const stale = o.age != null && o.age > o.poll_seconds * 4;
     $("dot").classList.toggle("stale", stale);

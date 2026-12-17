@@ -23,7 +23,7 @@ Laravel 13 (PHP 8.4) + JS puro com uPlot, SQLite, Docker (FrankenPHP). Textos da
 - Relatórios (`/relatorios`, `ReportController` + `Report.php` + `reports/index.blade.php` + `public/noc/report.css`): consumo diário do link e de cada cliente PPPoE em `noc_usage` (somado pelo `MikrotikRunner` a cada coleta). Imprime em A4 e exporta CSV.
 - Permissões: `users.role` = admin | tecnico | visualizador (middleware `papel`).
 - API JSON em `NocApiController` (rotas em `routes/web.php`, protegidas por login).
-- Painel: `resources/views/dashboard.blade.php` + `public/noc/app.js` + `public/noc/style.css`.
+- Painel: `resources/views/dashboard.blade.php` + `public/noc/app.js` + `public/noc/style.css`. Sem faixa de alertas no painel: o sino do topo (ao lado do "Online", `alarms.count|crit` em `/api/overview`) mostra a mesma contagem do menu e leva para `/alarmes`.
 
 ## Regras
 - Nunca colocar senha ou IP real de cliente no código ou no Git: tudo vai no `.env`.

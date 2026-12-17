@@ -130,4 +130,15 @@ class AlarmesTest extends TestCase
         $v = User::factory()->create(['role' => 'visualizador']);
         $this->actingAs($v)->get('/')->assertOk()->assertSee('sidemenu', false)->assertDontSee('Equipamentos');
     }
+
+    public function test_sino_do_painel_conta_alarmes_sem_reconhecimento(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->getJson('/api/overview')->assertJsonPath('alarms.count', 0);
+
+        $t = 1_800_000_000;
+        Alarms::sync([$this->alert('wan_down'), $this->alert('ppp_x', 'Cliente PPPoE x caiu', 'atencao')], $t, $t - 3600);
+        $this->actingAs($user)->getJson('/api/overview')->assertJsonPath('alarms.count', 2)->assertJsonPath('alarms.crit', true);
+        $this->actingAs($user)->get('/')->assertSee('id="bell"', false)->assertDontSee('id="alert"', false);
+    }
 }

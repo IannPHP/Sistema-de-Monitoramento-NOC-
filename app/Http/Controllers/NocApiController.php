@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Alarm;
 use App\Models\Device;
 use App\Services\Noc\MikrotikRunner;
 use App\Services\Noc\Store;
@@ -41,6 +42,15 @@ class NocApiController extends Controller
         return Device::where('active', true)->orderBy('type')->orderBy('name')->get(['id', 'name', 'type']);
     }
 
+    /** Contagem do sino do topo: igual ao menu (alarmes ativos sem reconhecimento). */
+    private function alarmBadge(): array
+    {
+        $open = Alarm::whereNull('resolved_at')->whereNull('acked_at');
+        $count = (clone $open)->count();
+
+        return ['count' => $count, 'crit' => $count > 0 && (clone $open)->whereIn('level', ['critico', 'desastre'])->exists()];
+    }
+
     public function overview(Request $r)
     {
         $now = time();
@@ -65,6 +75,7 @@ class NocApiController extends Controller
             'olt_traffic' => ['source' => null],
             'pppoe' => ['count' => null],
             'alerts' => $alerts,
+            'alarms' => $this->alarmBadge(),
             'others' => $others->map(fn (Device $d) => $this->other($d, $now, $poll))->all(),
         ];
 

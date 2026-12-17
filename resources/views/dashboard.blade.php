@@ -22,12 +22,17 @@
     <button data-r="1h" class="on">1h</button><button data-r="6h">6h</button><button data-r="24h">24h</button>
     <button data-r="7d">7 dias</button><button data-r="30d">30 dias</button>
   </div>
+  @php($bellOpen = \App\Models\Alarm::whereNull('resolved_at')->whereNull('acked_at'))
+  @php($bellCount = (clone $bellOpen)->count())
+  <a class="bell" id="bell" href="{{ route('alarms') }}" title="Alarmes ativos sem reconhecimento" aria-label="Alarmes">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+    <em id="bellcount" @class(['crit' => $bellCount && (clone $bellOpen)->whereIn('level', ['critico', 'desastre'])->exists()]) @if (!$bellCount) hidden @endif>{{ $bellCount }}</em>
+  </a>
   <div class="live"><span class="dot" id="dot"></span><span id="updated">conectando…</span></div>
 </header>
 
 <main>
   <div class="banner info" id="setup">Nenhum equipamento cadastrado ainda. @if (auth()->user()->canManageDevices())<a href="{{ route('admin.devices.create') }}">Cadastre a RB e a OLT na Administração</a>.@else Peça para um administrador cadastrar a RB e a OLT.@endif</div>
-  <div class="banner" id="alert"></div>
 
   <section class="tiles">
     <div class="tile">

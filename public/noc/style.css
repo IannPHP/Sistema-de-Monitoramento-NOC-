@@ -243,3 +243,34 @@ tr.offrow td:nth-child(2) { color: var(--text); }
   .panel { padding-top: 12px; }
   .panel h2 { margin-bottom: 8px; }
 }
+
+/* sino de alarmes no topo, ao lado do "Online" (a contagem é a mesma do menu) */
+.bell { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; color: var(--muted);
+  border: 1px solid var(--line); background: var(--panel-2); flex: none; }
+.bell:hover { color: var(--text); }
+.bell svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bell em { position: absolute; top: -6px; right: -7px; font-style: normal; font-size: 10.5px; font-weight: 700; min-width: 18px; height: 18px;
+  padding: 0 5px; border-radius: 9px; display: grid; place-items: center; background: #d28e05; color: #111; border: 2px solid var(--bg); }
+.bell em.crit { background: #e45959; color: #fff; }
+.bell em[hidden] { display: none; }
+@media (max-width: 760px) {
+  body > header .bell { margin-left: auto; width: 34px; height: 34px; align-self: center; }
+  body > header .bell + .live { margin-left: -6px; min-width: 0; }
+  body > header .live .hora { display: none; }
+}
+/* telas estreitas (360px): título, logo, sino e "Online" cabem numa linha só */
+@media (max-width: 400px) {
+  body > header { column-gap: 10px; }
+  body > header .title b { font-size: 14px; }
+  body > header .dw { height: 22px; }
+  body > header .bell { width: 32px; height: 32px; }
+  body > header .live { gap: 5px; }
+}
+@media (max-width: 380px) {
+  body > header { column-gap: 8px; }
+  html body > header { padding-left: 56px !important; }
+  body > header .ranges, body > header .devsel { width: calc(100% + 44px); margin-left: -44px; }
+  body > header .title b { font-size: 13px; }
+  body > header .bell { width: 30px; height: 30px; }
+  body > header .live { font-size: 10.5px; }
+}

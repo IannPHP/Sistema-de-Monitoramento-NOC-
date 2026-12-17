@@ -76,7 +76,8 @@
   <section class="tiles others" id="others" hidden></section>
 
   <section class="grid">
-    <div class="span-12 wanrow">
+    <div class="span-12 linkgrid" id="linkgrid">
+    <div class="wanrow">
       <div class="bigstats">
         <div class="panel big dn"><span class="bl">Download agora</span><b id="bigdn">—</b></div>
         <div class="panel big up"><span class="bl">Upload agora</span><b id="bigup">—</b></div>
@@ -87,8 +88,7 @@
         <div class="chart tall" id="c-wan"></div>
       </div>
     </div>
-
-    <div class="span-12 xlinks" id="xlinks" hidden></div>
+    </div>
 
     <div class="panel span-12" id="equippanel" hidden>
       <h2>Equipamentos da rede <span class="hint" id="equipcount"></span><span class="hint right">portas e ping feitos pela RB a cada coleta</span></h2>

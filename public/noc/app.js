@@ -257,14 +257,17 @@
   // ---- links extras (backup, LAN, SFP...): mesmo layout do link principal, um por link
   let linkKeys = [];
   function renderLinks(list) {
-    const box = $("xlinks");
-    box.hidden = !list.length;
+    // links lado a lado: o principal e os extras dividem a largura e se ajustam (no celular, um embaixo do outro)
+    const box = $("linkgrid");
+    box.classList.toggle("multi", list.length > 0);
+    box.classList.toggle("odd", (list.length + 1) % 2 === 1);
     const sig = list.map((l) => `${l.key}|${l.label}|${l.icon || ""}`).join(",");
     if (sig !== box.dataset.sig) {
       box.dataset.sig = sig;
       linkKeys.forEach((k) => { delete charts["c-xl-" + k]; delete traffic["c-xl-" + k]; });
       linkKeys = list.map((l) => l.key);
-      box.innerHTML = list.map((l) => `<div class="wanrow">
+      box.querySelectorAll(".wanrow.xl").forEach((e) => e.remove());
+      box.insertAdjacentHTML("beforeend", list.map((l) => `<div class="wanrow xl">
         <div class="bigstats">
           <div class="panel big dn"><span class="bl">Entrada agora</span><b id="xl-dn-${l.key}">—</b></div>
           <div class="panel big up"><span class="bl">Saída agora</span><b id="xl-up-${l.key}">—</b></div>
@@ -273,8 +276,10 @@
           <h2>${l.icon && window.nocIcon ? nocIcon(l.icon) : ""}${esc(l.label)} <span class="hint">${esc(l.interface)}</span>
             <span class="xst" id="xl-st-${l.key}"></span><span class="hint right" id="xl-pp-${l.key}">link extra · entrada e saída da interface</span></h2>
           <div class="chart tall" id="c-xl-${l.key}"></div>
-        </div></div>`).join("");
+        </div></div>`).join(""));
       list.forEach((l) => trafficChart("c-xl-" + l.key, [{ label: "Entrada", color: C.down }, { label: "Saída", color: C.up }], { height: 300 }));
+      // o layout mudou: os gráficos que já existiam acompanham a nova largura
+      Object.entries(charts).forEach(([id, u]) => $(id) && u.setSize({ width: $(id).clientWidth, height: u.height }));
       loadLinkSeries();
     }
     list.forEach((l) => {

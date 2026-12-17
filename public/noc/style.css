@@ -342,14 +342,14 @@ body.no-olt #rbpanel { grid-column: span 12; }
 .linkgrid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 /* com links extras: dois por linha, cada um com os números grandes na lateral; ímpar = o último ocupa a linha toda */
 .linkgrid.multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.linkgrid.multi.odd > .wanrow:last-child { grid-column: 1 / -1; }
+.linkgrid.multi > .wanrow.wide { grid-column: 1 / -1; }
 .linkgrid.multi .wanrow { grid-template-columns: minmax(120px, 24%) minmax(0, 1fr); }
-.linkgrid.multi.odd > .wanrow:last-child { grid-template-columns: minmax(170px, 15%) minmax(0, 1fr); }
+.linkgrid.multi > .wanrow.wide { grid-template-columns: minmax(170px, 15%) minmax(0, 1fr); }
 .linkgrid.multi .big b { font-size: 34px; } .linkgrid.multi .big b small { font-size: 16px; }
-.linkgrid.multi.odd > .wanrow:last-child .big b { font-size: 46px; } .linkgrid.multi.odd > .wanrow:last-child .big b small { font-size: 22px; }
+.linkgrid.multi > .wanrow.wide .big b { font-size: 46px; } .linkgrid.multi > .wanrow.wide .big b small { font-size: 22px; }
 .linkgrid .panel h2 { flex-wrap: wrap; }
-@media (max-width: 1250px) { .linkgrid.multi { grid-template-columns: minmax(0, 1fr); } .linkgrid.multi .wanrow, .linkgrid.multi.odd > .wanrow:last-child { grid-template-columns: minmax(170px, 15%) minmax(0, 1fr); } .linkgrid.multi .big b { font-size: 40px; } }
-@media (max-width: 760px) { .linkgrid.multi .wanrow, .linkgrid.multi.odd > .wanrow:last-child { grid-template-columns: 1fr; } .linkgrid.multi .big b, .linkgrid.multi.odd > .wanrow:last-child .big b { font-size: 30px; } .linkgrid.multi .big b small, .linkgrid.multi.odd > .wanrow:last-child .big b small { font-size: 15px; } }
+@media (max-width: 1250px) { .linkgrid.multi { grid-template-columns: minmax(0, 1fr); } .linkgrid.multi .wanrow, .linkgrid.multi > .wanrow.wide { grid-template-columns: minmax(170px, 15%) minmax(0, 1fr); } .linkgrid.multi .big b { font-size: 40px; } }
+@media (max-width: 760px) { .linkgrid.multi .wanrow, .linkgrid.multi > .wanrow.wide { grid-template-columns: 1fr; } .linkgrid.multi .big b, .linkgrid.multi > .wanrow.wide .big b { font-size: 30px; } .linkgrid.multi .big b small, .linkgrid.multi > .wanrow.wide .big b small { font-size: 15px; } }
 .xst { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
 .xst.ok { color: #22c55e; background: rgba(34,197,94,.12); } .xst.down { color: #ff8b8c; background: rgba(228,89,89,.15); } .xst.unk { color: var(--muted); background: rgba(255,255,255,.06); }
 .panel h2 .eqico { width: 16px; height: 16px; margin-right: 0; }
@@ -358,11 +358,11 @@ body.no-olt #rbpanel { grid-column: span 12; }
 .linkgrid .chart.tall { min-height: 0; }
 .linkgrid .panel { padding: 10px 12px; }
 .linkgrid .panel h2 { font-size: 13px; margin: 0 0 4px; }
-.linkgrid .wanrow, .linkgrid.multi .wanrow, .linkgrid.multi.odd > .wanrow:last-child { grid-template-columns: 150px minmax(0, 1fr); gap: 10px; }
+.linkgrid .wanrow, .linkgrid.multi .wanrow, .linkgrid.multi > .wanrow.wide { grid-template-columns: 150px minmax(0, 1fr); gap: 10px; }
 .linkgrid .bigstats { gap: 10px; }
 .linkgrid .big .bl { top: 8px; left: 10px; font-size: 11px; }
-.linkgrid .big b, .linkgrid.multi .big b, .linkgrid.multi.odd > .wanrow:last-child .big b { font-size: 28px; }
-.linkgrid .big b small, .linkgrid.multi .big b small, .linkgrid.multi.odd > .wanrow:last-child .big b small { font-size: 14px; margin-left: 4px; }
+.linkgrid .big b, .linkgrid.multi .big b, .linkgrid.multi > .wanrow.wide .big b { font-size: 28px; }
+.linkgrid .big b small, .linkgrid.multi .big b small, .linkgrid.multi > .wanrow.wide .big b small { font-size: 14px; margin-left: 4px; }
 .linkgrid .lgt { flex-direction: row; align-items: flex-end; gap: 10px; margin-top: 2px; }
 .linkgrid .lgt table { flex: 1; font-size: 11px; }
 .linkgrid .lgt th, .linkgrid .lgt td { padding: 2px 6px; }
@@ -371,9 +371,9 @@ body.no-olt #rbpanel { grid-column: span 12; }
 .linkgrid .lgt .scl { flex-direction: row; gap: 3px; font-size: 10px; padding-top: 2px; }
 .linkgrid .lgt .scl button { padding: 1px 6px; font-size: 10px; }
 @media (max-width: 760px) {
-  .linkgrid .wanrow, .linkgrid.multi .wanrow, .linkgrid.multi.odd > .wanrow:last-child { grid-template-columns: 1fr; }
+  .linkgrid .wanrow, .linkgrid.multi .wanrow, .linkgrid.multi > .wanrow.wide { grid-template-columns: 1fr; }
   .linkgrid .big { min-height: 72px; padding-top: 22px; }
-  .linkgrid .big b, .linkgrid.multi .big b, .linkgrid.multi.odd > .wanrow:last-child .big b { font-size: 24px; }
+  .linkgrid .big b, .linkgrid.multi .big b, .linkgrid.multi > .wanrow.wide .big b { font-size: 24px; }
   .linkgrid .lgt { flex-direction: column; align-items: stretch; } .linkgrid .lgt .scl { flex-direction: row; align-self: flex-end; }
 }
 
@@ -414,3 +414,8 @@ body.no-olt #rbpanel { grid-column: span 12; }
 @media (max-width: 760px) { .tiles.others .htile.sz-1, .tiles.others .htile.sz-2, .tiles.others .htile.sz-3, .tiles.others .htile.sz-4 { grid-column: 1 / -1; } }
 .htile .label { flex-wrap: wrap; gap: 2px 6px; }
 .htile .label .hip { font-size: 11px; white-space: nowrap; }
+
+/* host junto dos gráficos de link: ocupa uma vaga como um link; o último (em número ímpar) ocupa a linha toda */
+.linkgrid > .htile { grid-column: auto; }
+.linkgrid.multi > .htile.wide { grid-column: 1 / -1; }
+@media (max-width: 1250px) { .linkgrid > .htile { grid-column: 1 / -1; } }

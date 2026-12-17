@@ -293,11 +293,23 @@
   }
   // ---- links extras (backup, LAN, SFP...): mesmo layout do link principal, um por link
   let linkKeys = [];
+  // ordem dos blocos na área dos links: principal 10, extras 20, 30...; hosts entram na posição escolhida
+  function layoutLinkgrid() {
+    const box = $("linkgrid");
+    box.querySelector(".wanrow:not(.xl)").style.order = 10;
+    box.querySelectorAll(".wanrow.xl").forEach((el, i) => (el.style.order = 20 + i * 10));
+    const items = [...box.children].filter((el) => !el.hidden);
+    box.classList.toggle("multi", items.length > 1);
+    items.forEach((el) => el.classList.remove("wide"));
+    if (items.length > 1 && items.length % 2 === 1) {
+      // o último na tela (maior ordem; no empate, o último no HTML) ocupa a linha toda
+      const last = items.reduce((a, el) => (Number(el.style.order || 0) >= Number(a.style.order || 0) ? el : a));
+      last.classList.add("wide");
+    }
+  }
   function renderLinks(list) {
     // links lado a lado: o principal e os extras dividem a largura e se ajustam (no celular, um embaixo do outro)
     const box = $("linkgrid");
-    box.classList.toggle("multi", list.length > 0);
-    box.classList.toggle("odd", (list.length + 1) % 2 === 1);
     const sig = list.map((l) => `${l.key}|${l.label}|${l.icon || ""}`).join(",");
     if (sig !== box.dataset.sig) {
       box.dataset.sig = sig;
@@ -327,6 +339,7 @@
       st.textContent = l.running === false ? "DOWN" : l.running == null ? "sem leitura" : "UP";
       $("xl-pp-" + l.key).textContent = [l.pppoe && pppoeTxt(l.pppoe), l.ping && lpTxt(l.ping)].filter(Boolean).join(" · ") || "link extra · entrada e saída da interface";
     });
+    layoutLinkgrid();
   }
   // cartões do topo: com links extras, cada cartão (Link, Download, Upload, Consumo hoje) repete o mesmo
   // conteúdo para cada link, um embaixo do outro, com o nome do link
@@ -450,7 +463,7 @@
   function renderOthers(list) {
     list = list || [];
     hostsEquip = list.filter((h) => h.panel.place === "equipamentos");
-    const boxes = { topo: $("tiles"), blocos: $("others"), fim: $("others-end") };
+    const boxes = { topo: $("tiles"), blocos: $("others"), links: $("linkgrid"), fim: $("others-end") };
     const seen = new Set();
     list.forEach((h) => {
       const box = boxes[h.panel.place];
@@ -465,7 +478,8 @@
         el.className = `tile htile sz-${h.panel.size} fmt-${h.panel.format}`;
         el.innerHTML = `<div class="hbody"></div>` + (h.panel.format === "grafico" ? `<div class="chart" id="c-h${h.id}"></div>` : "");
       }
-      box.appendChild(el);   // na ordem da lista (posição escolhida)
+      box.appendChild(el);   // na ordem da lista; a posição entre os blocos fixos vem do "order" do CSS
+      el.style.order = h.panel.order;
       seen.add(el.id);
       el.querySelector(".hbody").innerHTML = hostBody(h);
       if (h.panel.format === "grafico" && !hostCharts[h.id]) {
@@ -481,6 +495,7 @@
       if (!seen.has(el.id)) { const id = el.id.slice(5); delete charts["c-h" + id]; delete traffic["c-h" + id]; delete hostCharts[id]; el.remove(); }
     });
     // a CPU da RB e os cartões fixos ficam antes dos hosts do topo
+    layoutLinkgrid();
     $("others").hidden = !$("others").children.length;
     $("others-end").hidden = !$("others-end").children.length;
   }
@@ -620,10 +635,10 @@
     });
     return `<svg class="spk" viewBox="0 0 64 18" preserveAspectRatio="none"><path d="${d}"/></svg>`;
   }
-  function eqCard(title, count, sub, right, rows) {
+  function eqCard(title, count, sub, right, rows, order) {
     const bad = rows.filter((r) => r.st === 0).length, unk = rows.filter((r) => r.st === 1).length;
     const badge = bad ? `<span class="eqb bad">✕ ${bad} com problema</span>` : `<span class="eqb ok">✓ ${rows.length - unk}/${rows.length} OK</span>`;
-    return `<div class="eqcard ${bad ? "bad" : ""}"><div class="eqh"><div><b>${title}</b><span class="eqn"> · ${count}</span></div>${badge}
+    return `<div class="eqcard ${bad ? "bad" : ""}" style="order:${order ?? 0}"><div class="eqh"><div><b>${title}</b><span class="eqn"> · ${count}</span></div>${badge}
       <div class="eqsub">${sub}</div><div class="eqtot">${right}</div></div>
       ${rows.sort((a, b) => a.st - b.st).map((r) => r.html).join("")}</div>`;
   }
@@ -644,7 +659,7 @@
       });
       const down = ports.reduce((a, p) => a + (p.tx_bps || 0), 0), up = ports.reduce((a, p) => a + (p.rx_bps || 0), 0);
       cards.push(eqCard("Portas da RB", `${ports.length} ${ports.length === 1 ? "porta" : "portas"}`, esc(rb?.identity || "RB"),
-        `<span class="dn">↓${bps(down)}</span> <span class="up">↑${bps(up)}</span>`, rows));
+        `<span class="dn">↓${bps(down)}</span> <span class="up">↑${bps(up)}</span>`, rows, 10));
     }
     if (list.length) {
       const rows = list.map((e) => {
@@ -661,12 +676,12 @@
       const withQ = list.filter((e) => e.down_bps != null && !e.range);
       const tot = withQ.length ? ` · <span class="dn">↓${bps(withQ.reduce((a, e) => a + e.down_bps, 0))}</span>` : "";
       cards.push(eqCard("Equipamentos", `${list.length} ${list.length === 1 ? "equipamento" : "equipamentos"}`, withQ.length ? "ping e consumo pela RB" : "ping feito pela RB",
-        (rtts.length ? `média ${nf1.format(rtts.reduce((a, b) => a + b, 0) / rtts.length)} ms` : "") + tot, rows));
+        (rtts.length ? `média ${nf1.format(rtts.reduce((a, b) => a + b, 0) / rtts.length)} ms` : "") + tot, rows, 20));
     }
     // hosts com lugar "Equipamentos da rede": um cartão "x/y OK" com as verificações
     hostsEquip.forEach((h) => {
       const rows = h.checks.map((c) => eqRow(c.ok === false ? 0 : c.ok == null ? 1 : 2, c.name, c.type, "", "", esc(c.limit || c.text), c.limit || c.text, null));
-      cards.push(eqCard(hostName(h), `${h.checks.length} ${h.checks.length === 1 ? "verificação" : "verificações"}`, esc(h.host), "", rows));
+      cards.push(eqCard(hostName(h), `${h.checks.length} ${h.checks.length === 1 ? "verificação" : "verificações"}`, esc(h.host), "", rows, h.panel.order));
     });
     const off = ports.filter((p) => p.running === false).length + list.filter((e) => e.up === false).length + hostsEquip.filter((h) => h.up === false).length;
     const total = ports.length + list.length + hostsEquip.length;

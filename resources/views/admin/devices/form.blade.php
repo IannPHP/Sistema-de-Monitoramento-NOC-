@@ -172,15 +172,16 @@
         </select>
         <small>Gráfico usa a primeira verificação que tem valor: porta SNMP (entrada e saída, igual ao link), ping, TCP, HTTP (ms) ou valor SNMP.</small>
       </div>
-      <div class="field" data-panel-opt><label for="panel_size">Tamanho</label>
+      <div class="field" data-panel-opt data-size-opt><label for="panel_size">Tamanho</label>
         <select id="panel_size" name="panel_size">
           @foreach (\App\Models\Device::PANEL_SIZES as $k => $label)<option value="{{ $k }}" @selected((int) old('panel_size', $pn['size']) === $k)>{{ $label }}</option>@endforeach
         </select>
         <small>Quantos cartões de largura ele ocupa. No celular ocupa a linha toda.</small>
       </div>
+      @php($slots = \App\Models\Device::panelSlots(\App\Models\Device::where('type', 'mikrotik')->where('active', true)->orderBy('id')->first()))
       <div class="field"><label for="panel_order">Posição</label>
-        <input id="panel_order" name="panel_order" type="number" min="-999" max="999" value="{{ old('panel_order', $pn['order']) }}">
-        <small>Menor aparece primeiro entre os hosts do mesmo lugar (0 = ordem pelo nome).</small>
+        <select id="panel_order" name="panel_order" data-slots='@json($slots)' data-cur="{{ (int) old('panel_order', $pn['order']) }}"></select>
+        <small>Em que ponto do lugar escolhido ele entra: antes, entre ou depois dos blocos que já existem.</small>
       </div>
       <div class="field"><label for="panel_icon">Ícone <span class="hint">opcional</span></label>
         <select id="panel_icon" name="panel_icon">
@@ -272,7 +273,18 @@
   sync();
   // "Não mostrar" e quadro de equipamentos não usam formato nem tamanho
   const place = document.getElementById("panel_place");
-  const syncPlace = () => document.querySelectorAll("[data-panel-opt]").forEach((el) => (el.style.display = ["oculto", "equipamentos"].includes(place.value) ? "none" : ""));
+  const order = document.getElementById("panel_order");
+  const syncPlace = () => {
+    document.querySelectorAll("[data-panel-opt]").forEach((el) => (el.style.display = ["oculto", "equipamentos"].includes(place.value) ? "none" : ""));
+    document.querySelectorAll("[data-size-opt]").forEach((el) => (el.style.display = ["oculto", "equipamentos", "links"].includes(place.value) ? "none" : ""));
+    // posições do lugar escolhido (antes, entre ou depois dos blocos fixos)
+    const slots = JSON.parse(order.dataset.slots)[place.value] || {};
+    const first = !order.options.length, cur = Number(first ? order.dataset.cur : order.value);
+    order.innerHTML = Object.entries(slots).map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
+    if (first && slots[cur] === undefined) order.insertAdjacentHTML("beforeend", `<option value="${cur}">Posição atual (${cur})</option>`);
+    order.value = String(cur);
+    if (order.value !== String(cur)) order.value = "95";
+  };
   place?.addEventListener("change", syncPlace); if (place) syncPlace();
 
   // listas Nome=valor (portas e equipamentos) editadas linha a linha; o campo escondido guarda "Nome=valor, ..."

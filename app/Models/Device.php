@@ -141,10 +141,40 @@ class Device extends Model
 
     /** Ícones que podem ir antes do nome de um equipamento ou porta (mesmos códigos de public/noc/icons.js). */
     /** Onde um host aparece no painel, em que formato e tamanho (Administração → host → "No painel"). */
-    public const PANEL_PLACES = ['topo' => 'Nos cartões do topo', 'blocos' => 'Abaixo dos cartões do topo', 'equipamentos' => 'No quadro "Equipamentos da rede"',
+    public const PANEL_PLACES = ['topo' => 'Nos cartões do topo', 'blocos' => 'Abaixo dos cartões do topo', 'links' => 'Junto dos gráficos de link',
+        'equipamentos' => 'No quadro "Equipamentos da rede"',
         'fim' => 'No fim do painel', 'oculto' => 'Não mostrar (só alarmes)'];
 
     public const PANEL_FORMATS = ['quadrado' => 'Quadrado (nome, status e valor)', 'lista' => 'Lista de verificações', 'grafico' => 'Gráfico (igual ao do link)'];
+
+    /**
+     * Posições de cada lugar: os blocos fixos do painel têm ordem 10, 20, 30...; o host fica antes (5),
+     * entre dois blocos (15, 25...) ou no fim (95). Hosts na mesma posição ficam em ordem de nome.
+     */
+    public static function panelSlots(?self $rb = null): array
+    {
+        $after = function (array $names) {
+            $out = [5 => 'Primeiro (antes de '.$names[0].')'];
+            foreach ($names as $i => $n) {
+                $last = $i === count($names) - 1;
+                $out[$last ? 95 : $i * 10 + 15] = $last ? "Último (depois de {$n})" : "Depois de {$n}";
+            }
+
+            return $out;
+        };
+        $links = ['link principal'];
+        foreach ($rb ? $rb->mikrotikConfig()['link_list'] : [] as [$label]) {
+            $links[] = $label;
+        }
+        $only = [5 => 'Primeiro', 95 => 'Último'];
+
+        return [
+            'topo' => $after(['Link', 'Download', 'Upload', 'Consumo hoje', 'Clientes PPPoE', 'OLT', 'RB · CPU']),
+            'links' => $after($links),
+            'equipamentos' => $after(['Portas da RB', 'Equipamentos']),
+            'blocos' => $only, 'fim' => $only, 'oculto' => [95 => '—'],
+        ];
+    }
 
     public const PANEL_SIZES = [1 => 'Pequeno', 2 => 'Médio', 3 => 'Grande', 4 => 'Linha inteira'];
 
@@ -159,7 +189,7 @@ class Device extends Model
             'place' => isset(self::PANEL_PLACES[$place]) ? $place : 'blocos',
             'format' => isset(self::PANEL_FORMATS[$format]) ? $format : 'lista',
             'size' => isset(self::PANEL_SIZES[$size]) ? $size : 2,
-            'order' => (int) $this->opt('panel_order', 0),
+            'order' => (int) $this->opt('panel_order', 95),
             'icon' => in_array($this->opt('panel_icon'), self::ICONS, true) ? $this->opt('panel_icon') : null,
         ];
     }

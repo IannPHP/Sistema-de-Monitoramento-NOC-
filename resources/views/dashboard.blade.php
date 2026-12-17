@@ -35,41 +35,41 @@
   <div class="banner info" id="setup">Nenhum equipamento cadastrado ainda. @if (auth()->user()->canManageDevices())<a href="{{ route('admin.devices.create') }}">Cadastre a RB e a OLT na Administração</a>.@else Peça para um administrador cadastrar a RB e a OLT.@endif</div>
 
   <section class="tiles" id="tiles">
-    <div class="tile wt" id="tile-link">
+    <div class="tile wt" id="tile-link" style="order:10">
       <div class="label"><span id="wanpre">Link </span><span id="wanif">ether1</span></div>
       <div><span class="status unk" id="wanstatus">—</span></div>
       <div class="sub" id="wanlink">—</div>
     </div>
-    <div class="tile wt" id="tile-dn">
+    <div class="tile wt" id="tile-dn" style="order:20">
       <div class="label"><span class="sw" style="background:var(--down)"></span>Download agora</div>
       <div class="xn" data-xn hidden></div>
       <div class="value num" id="rx">—</div>
       <div class="meter"><i id="rxbar" style="width:0"></i></div>
       <div class="sub" id="rxpct">— da capacidade</div>
     </div>
-    <div class="tile wt" id="tile-up">
+    <div class="tile wt" id="tile-up" style="order:30">
       <div class="label"><span class="sw" style="background:var(--up)"></span>Upload agora</div>
       <div class="xn" data-xn hidden></div>
       <div class="value num" id="tx">—</div>
       <div class="sub" id="peak">Pico hoje: —</div>
     </div>
-    <div class="tile wt" id="tile-today">
+    <div class="tile wt" id="tile-today" style="order:40">
       <div class="label">Consumo hoje</div>
       <div class="xn" data-xn hidden></div>
       <div class="value num" id="today">—</div>
       <div class="sub" id="todaysub">↓ — · ↑ —</div>
     </div>
-    <div data-need="pppoe" class="tile">
+    <div data-need="pppoe" class="tile" style="order:50">
       <div class="label">Clientes PPPoE</div>
       <div class="value num" id="pppoe">—</div>
       <div class="sub" id="pppoesub">clientes conectados</div>
     </div>
-    <div data-need="olt" class="tile">
+    <div data-need="olt" class="tile" style="order:60">
       <div class="label" id="oltlabel">OLT</div>
       <div><span class="status unk" id="oltstatus">—</span></div>
       <div class="sub" id="oltsub">—</div>
     </div>
-    <div class="tile">
+    <div class="tile" style="order:70">
       <div class="label">RB · CPU</div>
       <div class="value num" id="cpu">—</div>
       <div class="sub" id="rbsub">—</div>

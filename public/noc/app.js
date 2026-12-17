@@ -162,18 +162,20 @@
   }
 
   // ping da RB: uma linha por destino (até 3), cores fixas por posição do destino
-  const pingColors = [C.down, C.up, C.violet];
+  const pingColors = [C.down, C.up, C.violet, "#2bb3a8", "#e05fa8", "#d9b44a", "#7fb8ff", "#b07a4f"];
   let pingTargets = null;
-  function setPingTargets(list) {
+  let pingNames = [];
+  function setPingTargets(list, names) {
     list = list || [];
-    const key = list.join(",");
+    pingNames = names || list;
+    const key = list.join(",") + "|" + pingNames.join(",");
     if (pingTargets === key) return;
     pingTargets = key;
     document.querySelectorAll(".rbping").forEach((el) => (el.hidden = !list.length));
     if (!list.length) return;
-    const series = list.map((t, i) => ({ label: t, color: pingColors[i], fill: false }));
+    const series = list.map((t, i) => ({ label: pingNames[i] || t, color: pingColors[i], fill: false }));
     document.querySelectorAll(".rbping-legend").forEach((el) => {
-      el.innerHTML = list.map((t, i) => `<span><i style="background:${pingColors[i]}"></i>${esc(t)}</span>`).join("");
+      el.innerHTML = list.map((t, i) => `<span title="${esc(t)}"><i style="background:${pingColors[i]}"></i>${esc(pingNames[i] || t)}</span>`).join("");
     });
     makeChart("c-rbloss", series, (v) => (v == null ? "—" : nf0.format(v) + "%"), { height: 180 });
     charts["c-rbloss"].scales.y.range = (u, min, max) => [0, Math.max(10, Math.ceil((max || 0) * 1.15))];
@@ -185,15 +187,23 @@
     await Promise.all([["rbloss", "c-rbloss"], ["rbrtt", "c-rbrtt"]].map(async ([g, el]) => {
       try {
         const r = await API.get(q(`series?group=${g}&range=${range}`));
-        if ((r.labels || []).join(",") === pingTargets && charts[el]) charts[el].setData([r.ts].concat(r.series));
+        if ((r.labels || []).join(",") + "|" + (r.names || r.labels || []).join(",") === pingTargets && charts[el]) charts[el].setData([r.ts].concat(r.series));
       } catch (e) { console.warn("série", g, e); }
     }));
+  }
+  // portas da RB ligadas na OLT: o gráfico mostra a soma, aqui fica cada PON
+  function renderOltPorts(list) {
+    $("oltports").innerHTML = (list || []).length < 2 && !(list || []).some((p) => p.running === false) ? "" : (list || []).map((p) => {
+      const cls = p.running === false ? "down" : "ok";
+      const txt = p.running === false ? "sem link" : `↓ ${bps(p.down_bps)} · ↑ ${bps(p.up_bps)}`;
+      return `<span class="pn ${cls}" title="${esc(p.interface)}"><b>${esc(p.label)}</b> ${esc(txt)}</span>`;
+    }).join("");
   }
   function renderPingNow(list) {
     $("pingnow").innerHTML = (list || []).map((p, i) => {
       const cls = p.error ? "unk" : p.loss >= 100 ? "down" : p.loss > 0 ? "warn" : "ok";
       const txt = p.error ? "sem leitura" : `${nf1.format(p.loss)}% perda · ${p.rtt == null ? "—" : nf1.format(p.rtt) + " ms"}`;
-      return `<span class="pn ${cls}" title="${esc(p.error || `${p.received} de ${p.sent} responderam`)}"><i style="background:${pingColors[i] || C.axis}"></i><b>${esc(p.target)}</b> ${esc(txt)}</span>`;
+      return `<span class="pn ${cls}" title="${esc(p.target + ": " + (p.error || `${p.received} de ${p.sent} responderam`))}"><i style="background:${pingColors[i] || C.axis}"></i><b>${esc(p.label || p.target)}</b> ${esc(txt)}</span>`;
     }).join("");
   }
 
@@ -278,10 +288,13 @@
     $("todaysub").textContent = `↓ ${bytes(w.today_rx_bytes)} · ↑ ${bytes(w.today_tx_bytes)}`;
     $("wanhint").textContent = w.capacity_bps ? `capacidade ${bps(w.capacity_bps)}` : "";
 
-    setPingTargets(o.rbping_targets);
+    setPingTargets(o.rbping_targets, o.rbping_labels);
+    renderOltPorts(o.olt_traffic?.ports);
     renderPingNow(o.rbping);
 
-    $("pppoe").textContent = o.pppoe?.count == null ? "—" : nf0.format(o.pppoe.count);
+    $("pppoe").innerHTML = o.pppoe?.count == null ? "—" : `${nf0.format(o.pppoe.count)}<small>online</small>`;
+    $("pppoesub").innerHTML = o.pppoe?.offline == null ? "clientes conectados"
+      : `<span class="${o.pppoe.offline ? "offtxt" : ""}">${nf0.format(o.pppoe.offline)} offline</span> · ${nf0.format((o.pppoe.count || 0) + o.pppoe.offline)} no total`;
 
     const olt = o.olt;
     if (olt) {
@@ -310,7 +323,8 @@
       $("oltsub").textContent = "Cadastre a OLT em Administração";
       $("oltkv").innerHTML = "<dt>Status</dt><dd>Aguardando configuração</dd>";
     }
-    $("oltsrc").textContent = o.olt_traffic?.source ? "medido na porta da RB ligada à OLT" : "";
+    const nports = (o.olt_traffic?.ports || []).length;
+    $("oltsrc").textContent = o.olt_traffic?.source ? (nports > 1 ? `soma das ${nports} portas da RB ligadas à OLT` : "medido na porta da RB ligada à OLT") : "";
 
     const rb = o.rb;
     if (rb) {
@@ -331,8 +345,8 @@
     $("updated").textContent = (stale ? "dados atrasados · " : "ao vivo · ") + timeFmt.format(new Date());
   }
 
-  // ---- tabela PPPoE
-  let sessions = [], sortKey = "down_bps", sortDir = -1, showAll = false;
+  // ---- tabela PPPoE (online e offline)
+  let sessions = [], offline = [], sortKey = "down_bps", sortDir = -1, showAll = false, pppState = "online";
   document.querySelectorAll("th[data-k]").forEach((th) => {
     th.onclick = () => {
       const k = th.dataset.k;
@@ -342,12 +356,25 @@
       renderSessions();
     };
   });
+  document.querySelectorAll("#pppstate button").forEach((b) => {
+    b.onclick = () => {
+      pppState = b.dataset.s;
+      document.querySelectorAll("#pppstate button").forEach((x) => x.classList.toggle("on", x === b));
+      // offline: os que caíram há menos tempo primeiro
+      if (pppState === "offline" && ["down_bps", "up_bps", "today_down_bytes"].includes(sortKey)) { sortKey = "uptime_s"; sortDir = 1; }
+      renderSessions();
+    };
+  });
   $("q").oninput = renderSessions;
   $("more").onclick = () => { showAll = !showAll; renderSessions(); };
 
   function renderSessions() {
     const q = $("q").value.trim().toLowerCase();
-    let rows = sessions.filter((s) => !q || [s.user, s.address, s.mac].some((v) => String(v || "").toLowerCase().includes(q)));
+    const on = sessions.map((s) => ({ ...s, online: 1 }));
+    // offline: a coluna "há quanto tempo" usa o tempo desde a queda
+    const off = offline.map((s) => ({ ...s, online: 0, uptime_s: s.offline_s }));
+    let rows = pppState === "online" ? on : pppState === "offline" ? off : on.concat(off);
+    rows = rows.filter((s) => !q || [s.user, s.address, s.mac].some((v) => String(v || "").toLowerCase().includes(q)));
     rows.sort((a, b) => {
       const x = a[sortKey], y = b[sortKey];
       if (x == null) return 1; if (y == null) return -1;
@@ -356,20 +383,30 @@
     const total = rows.length;
     if (!showAll) rows = rows.slice(0, 50);
     const max = Math.max(1, ...sessions.map((s) => s.down_bps || 0));
-    $("tbody").innerHTML = rows.map((s) => `<tr>
+    $("tbody").innerHTML = rows.map((s) => s.online ? `<tr>
+      <td><span class="pill on">Online</span></td>
       <td>${esc(s.user)}</td><td class="num">${esc(s.address)}</td><td class="num">${esc(s.mac)}</td>
       <td class="r num">${dur(s.uptime_s)}</td>
       <td class="r num"><span class="bar" style="width:${Math.round(((s.down_bps || 0) / max) * 60)}px"></span>${bps(s.down_bps)}</td>
       <td class="r num">${bps(s.up_bps)}</td>
-      <td class="r num">${bytes((s.today_down_bytes || 0) + (s.today_up_bytes || 0))}</td></tr>`).join("") ||
-      `<tr><td colspan="7" class="empty">Nenhum cliente encontrado</td></tr>`;
-    $("pppoecount").textContent = q ? `${total} encontrados` : `${sessions.length} conectados`;
+      <td class="r num">${bytes((s.today_down_bytes || 0) + (s.today_up_bytes || 0))}</td></tr>`
+      : `<tr class="offrow">
+      <td><span class="pill off">Offline</span></td>
+      <td>${esc(s.user)}</td><td class="num" title="último IP">${esc(s.address)}</td><td class="num">${esc(s.mac)}</td>
+      <td class="r num" title="desde ${fullFmt.format(s.last_seen * 1000)}">caiu há ${dur(s.uptime_s)}</td>
+      <td class="r muted" colspan="3">última vez ${fullFmt.format(s.last_seen * 1000)}</td></tr>`).join("") ||
+      `<tr><td colspan="8" class="empty">${pppState === "offline" && !q ? "Nenhum cliente offline" : "Nenhum cliente encontrado"}</td></tr>`;
+    $("pppoecount").textContent = q ? `${total} encontrados` : `${sessions.length} online · ${offline.length} offline`;
     $("more").style.display = total > 50 ? "" : "none";
-    $("more").textContent = showAll ? "Mostrar só os 50 maiores" : `Mostrar todos (${total})`;
+    $("more").textContent = showAll ? "Mostrar só os 50 primeiros" : `Mostrar todos (${total})`;
   }
 
   async function loadSessions() {
-    try { sessions = (await API.get(q("pppoe"))).sessions || []; renderSessions(); } catch (e) { console.warn("pppoe", e); }
+    try {
+      const r = await API.get(q("pppoe"));
+      sessions = r.sessions || []; offline = r.offline || [];
+      renderSessions();
+    } catch (e) { console.warn("pppoe", e); }
   }
 
   // ---- ONUs

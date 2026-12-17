@@ -52,7 +52,7 @@
       <div class="sub" id="todaysub">↓ — · ↑ —</div>
     </div>
     <div class="tile">
-      <div class="label">PPPoE online</div>
+      <div class="label">Clientes PPPoE</div>
       <div class="value num" id="pppoe">—</div>
       <div class="sub" id="pppoesub">clientes conectados</div>
     </div>
@@ -86,18 +86,18 @@
       <h2>Tráfego da OLT
         <span class="legend"><span><i style="background:var(--down)"></i>Download</span><span><i style="background:var(--up)"></i>Upload</span></span>
         <span class="hint right" id="oltsrc"></span></h2>
+      <div class="pingnow" id="oltports"></div>
       <div class="chart" id="c-olt"></div>
     </div>
 
     <div class="panel span-6 rbping" hidden>
-      <h2>Perda de pacotes <span class="hint">ping feito pela RB</span>
-        <span class="legend rbping-legend"></span></h2>
+      <h2>Perda de pacotes <span class="hint">ping feito pela RB</span></h2>
       <div class="pingnow" id="pingnow"></div>
       <div class="chart" id="c-rbloss" style="min-height:180px"></div>
     </div>
     <div class="panel span-6 rbping" hidden>
-      <h2>Latência <span class="hint">média dos pings da RB</span>
-        <span class="legend rbping-legend"></span></h2>
+      <h2>Latência <span class="hint">média dos pings da RB</span></h2>
+      <div class="legend wrap rbping-legend"></div>
       <div class="chart" id="c-rbrtt" style="min-height:220px"></div>
     </div>
 
@@ -118,11 +118,12 @@
 
     <div class="panel span-8">
       <h2>Clientes PPPoE <span class="hint" id="pppoecount"></span>
-        <span class="tools right"><input type="search" id="q" placeholder="Buscar usuário, IP ou MAC"></span></h2>
+        <span class="tools right"><span class="ranges small" id="pppstate"><button data-s="online" class="on">Online</button><button data-s="offline">Offline</button><button data-s="todos">Todos</button></span>
+        <input type="search" id="q" placeholder="Buscar usuário, IP ou MAC"></span></h2>
       <div class="tablewrap">
         <table>
           <thead><tr>
-            <th data-k="user">Usuário</th><th data-k="address">IP</th><th data-k="mac">MAC</th>
+            <th data-k="online">Situação</th><th data-k="user">Usuário</th><th data-k="address">IP</th><th data-k="mac">MAC</th>
             <th data-k="uptime_s" class="r">Conectado há</th>
             <th data-k="down_bps" class="r sorted">Download</th><th data-k="up_bps" class="r">Upload</th>
             <th data-k="today_down_bytes" class="r">Consumo hoje</th>

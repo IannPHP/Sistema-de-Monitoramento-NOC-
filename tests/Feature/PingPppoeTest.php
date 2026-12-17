@@ -41,7 +41,7 @@ class PingPppoeTest extends TestCase
     public function test_script_so_aceita_destino_valido(): void
     {
         $s = (new MikrotikSsh(['wan_interface' => 'ether2', 'ping_targets' => ['8.8.8.8'], 'ping_count' => 10]))->script();
-        $this->assertStringContainsString('/ping 8.8.8.8 count=10 interval=200ms as-value', $s);
+        $this->assertStringContainsString('/ping 8.8.8.8 count=10 interval=150ms as-value', $s);
         $this->assertStringEndsWith('on-error={:put "LINK||"}', $s);   // LINK continua sendo a última linha
 
         $this->expectException(\RuntimeException::class);
@@ -153,5 +153,53 @@ class PingPppoeTest extends TestCase
         $this->assertSame(80.0, $cfg['ping_max_ms']);
         $this->assertSame(4, $cfg['pppoe_drop_min']);
         $this->assertSame(50, $cfg['pppoe_min']);
+    }
+
+    public function test_soma_as_portas_da_olt_como_uma_lag(): void
+    {
+        $this->assertSame([['PON1', 'ether6'], ['ether4', 'ether4']], Device::labeled('PON1=ether6, ether4'));
+        $raws = [
+            "IF|ether6|1000|5000|true|*6\nIF|ether4|2000|8000|true|*4\nLINK|link-ok|1Gbps",
+            "IF|ether6|2000|10000|true|*6\nIF|ether4|4000|18000|true|*4\nLINK|link-ok|1Gbps",
+        ];
+        $ssh = new class(['wan_interface' => 'ether2', 'olt_ports' => [['PON1', 'ether6'], ['PON2', 'ether4']]], $raws) extends MikrotikSsh
+        {
+            public function __construct(array $cfg, private array $raws)
+            {
+                parent::__construct($cfg);
+            }
+
+            public function raw(): string
+            {
+                return array_shift($this->raws);
+            }
+        };
+        $ssh->poll();
+        usleep(200000);
+        $r = $ssh->poll();
+        $s = $r['samples'];
+        // download da OLT = o que sai da RB (tx): ether6 +5000 B e ether4 +10000 B
+        $this->assertEqualsWithDelta($s['oltport.ether6.down_bps'] + $s['oltport.ether4.down_bps'], $s['oltport.down_bps'], 0.001);
+        $this->assertEqualsWithDelta(2 * $s['oltport.ether6.down_bps'], $s['oltport.ether4.down_bps'], 0.001);
+        $this->assertSame(['PON1', 'PON2'], array_column($r['info']['olt_ports'], 'label'));
+    }
+
+    public function test_guarda_os_logins_e_mostra_os_offline(): void
+    {
+        $d = Device::create(['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22,
+            'options' => ['wan_interface' => 'ether2', 'ppp_ignore' => 'cli0', 'pppoe_offline_days' => 1]]);
+        $q = [$this->coleta(5), $this->coleta(3), $this->coleta(3)];
+        $r = $this->runner($d, $q);
+        $r->tick(1000);
+        $r->tick(1015);
+        // cli0 é ignorado; cli3 e cli4 caíram
+        $this->assertEquals(2, Store::latest([$d->key('pppoe.offline')], PHP_INT_MAX)[$d->key('pppoe.offline')]);
+        $u = User::factory()->create(['role' => 'visualizador']);
+        Store::setState($d->key('sessions'), array_slice($this->coleta(3)['sessions'], 1), time());
+        $j = $this->actingAs($u)->getJson('/api/pppoe?rb='.$d->id)->json();
+        $this->assertEqualsCanonicalizing(['cli3', 'cli4'], array_column($j['offline'], 'user'));
+        // offline há mais de 1 dia sai da lista
+        $r->tick(1015 + 86401);
+        $this->assertEquals(0, Store::latest([$d->key('pppoe.offline')], PHP_INT_MAX)[$d->key('pppoe.offline')]);
     }
 }

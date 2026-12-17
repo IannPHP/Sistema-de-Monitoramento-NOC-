@@ -67,10 +67,14 @@ class Device extends Model
             'wan_interface' => $this->opt('wan_interface', 'ether1'),
             'wan_capacity_mbps' => (float) $this->opt('wan_capacity_mbps', 1000),
             'olt_interface' => $this->opt('olt_interface'),
+            // portas da RB ligadas na OLT (uma por PON), somadas como uma LAG: [[nome, interface], ...]
+            'olt_ports' => self::labeled((string) $this->opt('olt_interface', '')),
             // logins PPPoE que não são clientes (ex.: o link que chega por PPPoE)
             'ppp_ignore' => self::list((string) $this->opt('ppp_ignore', '')),
             // ping feito pela própria RB (vazio = desligado)
-            'ping_targets' => array_slice(self::list((string) $this->opt('ping_targets', '')), 0, 3),
+            // destinos do ping, com nome opcional (Google=google.com): [[nome, destino], ...]
+            'ping_list' => array_slice(self::labeled((string) $this->opt('ping_targets', '')), 0, self::PING_MAX),
+            'ping_targets' => array_column(array_slice(self::labeled((string) $this->opt('ping_targets', '')), 0, self::PING_MAX), 1),
             'ping_count' => (int) $this->opt('ping_count', 10),
             'ping_loss_pct' => (float) $this->opt('ping_loss_pct', 20),
             'ping_max_ms' => $this->opt('ping_max_ms') !== null ? (float) $this->opt('ping_max_ms') : null,
@@ -78,6 +82,8 @@ class Device extends Model
             'pppoe_drop_pct' => (float) $this->opt('pppoe_drop_pct', config('noc.alerts.pppoe_drop_pct')),
             'pppoe_drop_min' => (int) $this->opt('pppoe_drop_min', 5),
             'pppoe_min' => $this->opt('pppoe_min') !== null ? (int) $this->opt('pppoe_min') : null,
+            // cliente offline há mais dias que isso sai da lista de offline (cancelado)
+            'pppoe_offline_days' => (int) $this->opt('pppoe_offline_days', 30),
         ];
     }
 
@@ -105,6 +111,28 @@ class Device extends Model
                 'olt_optical' => $this->opt('cmd_olt_optical', $def['olt_optical']),
             ],
         ];
+    }
+
+    /** Máximo de destinos de ping por RB. */
+    public const PING_MAX = 8;
+
+    /** Destinos sugeridos para o ping da RB (sites que os clientes mais usam). */
+    public const PING_SUGESTAO = 'Google=google.com, YouTube=youtube.com, Cloudflare=1.1.1.1, Instagram=instagram.com, WhatsApp=web.whatsapp.com, Netflix=netflix.com';
+
+    /**
+     * Lista "Nome=valor, valor2" em [[nome, valor], ...]. Sem nome, o nome é o próprio valor.
+     *
+     * @return array<int, array{0: string, 1: string}>
+     */
+    public static function labeled(string $csv): array
+    {
+        $out = [];
+        foreach (self::list($csv) as $item) {
+            [$a, $b] = array_pad(array_map('trim', explode('=', $item, 2)), 2, null);
+            $out[] = $b !== null && $b !== '' ? [$a ?: $b, $b] : [$a, $a];
+        }
+
+        return $out;
     }
 
     public static function list(string $csv): array

@@ -158,18 +158,27 @@ class DeviceController extends Controller
             'active' => 'nullable|boolean',
             'wan_interface' => $iface,
             'wan_capacity_mbps' => 'nullable|numeric|min:1|max:400000',
-            'olt_interface' => $iface,
-            'ppp_ignore' => ['nullable', 'string', 'max:500', 'regex:/^[^|<>]*$/'],
-            'ping_targets' => ['nullable', 'string', 'max:200', function ($attr, $val, $fail) {
-                $list = Device::list((string) $val);
-                if (count($list) > 3) {
-                    $fail('Use no máximo 3 destinos de ping.');
+            'olt_interface' => ['nullable', 'string', 'max:200', function ($attr, $val, $fail) {
+                foreach (Device::labeled((string) $val) as [$label, $i]) {
+                    if (! preg_match('/^[A-Za-z0-9._\-]+$/', $i) || ! preg_match('/^[\pL\pN ._\-]{1,30}$/u', $label)) {
+                        $fail("Porta da OLT inválida: {$i}. Use o nome da interface, com nome opcional (ex.: PON1=ether6, PON2=ether4).");
+                    }
                 }
-                foreach ($list as $t) {
+            }],
+            'ppp_ignore' => ['nullable', 'string', 'max:500', 'regex:/^[^|<>]*$/'],
+            'ping_targets' => ['nullable', 'string', 'max:600', function ($attr, $val, $fail) {
+                $list = Device::labeled((string) $val);
+                if (count($list) > Device::PING_MAX) {
+                    $fail('Use no máximo '.Device::PING_MAX.' destinos de ping.');
+                }
+                foreach ($list as [$label, $t]) {
                     try {
                         MikrotikSsh::safeTarget($t);
                     } catch (\RuntimeException) {
-                        $fail("Destino de ping inválido: {$t}. Use IP ou nome (ex.: 8.8.8.8, 1.1.1.1).");
+                        $fail("Destino de ping inválido: {$t}. Use IP ou endereço (ex.: Google=google.com, 1.1.1.1).");
+                    }
+                    if (! preg_match('/^[\pL\pN ._\-]{1,30}$/u', $label)) {
+                        $fail("Nome inválido no destino {$t}: use só letras, números e espaço.");
                     }
                 }
             }],
@@ -179,6 +188,7 @@ class DeviceController extends Controller
             'pppoe_drop_pct' => 'nullable|numeric|between:1,100',
             'pppoe_drop_min' => 'nullable|integer|between:1,100000',
             'pppoe_min' => 'nullable|integer|between:1,100000',
+            'pppoe_offline_days' => 'nullable|integer|between:1,365',
             'pons' => ['nullable', 'regex:/^[0-9\/ ,]+$/'],
             'poll_seconds' => 'nullable|integer|between:30,3600',
             'weak_dbm' => 'nullable|numeric|between:-45,-5',
@@ -189,7 +199,6 @@ class DeviceController extends Controller
         ], [
             'host.regex' => 'Use só o IP ou nome do host (ex.: 192.168.0.1), sem http:// nem espaços.',
             'wan_interface.regex' => 'Nome de interface inválido (ex.: ether2, sfp-sfpplus1).',
-            'olt_interface.regex' => 'Nome de interface inválido (ex.: ether3).',
             'ppp_ignore.regex' => 'Use só os logins separados por vírgula (ex.: poplink).',
         ]);
         $d->fill([
@@ -207,15 +216,16 @@ class DeviceController extends Controller
             'host' => [],
             default => $v['type'] === 'mikrotik'
             ? ['wan_interface' => $v['wan_interface'] ?: 'ether1', 'wan_capacity_mbps' => (float) ($v['wan_capacity_mbps'] ?? 1000),
-                'olt_interface' => $v['olt_interface'] ?? null,
+                'olt_interface' => implode(', ', array_map(fn ($x) => $x[0] === $x[1] ? $x[1] : "{$x[0]}={$x[1]}", Device::labeled((string) ($v['olt_interface'] ?? '')))) ?: null,
                 'ppp_ignore' => implode(', ', Device::list((string) ($v['ppp_ignore'] ?? ''))),
-                'ping_targets' => implode(', ', Device::list((string) ($v['ping_targets'] ?? ''))),
+                'ping_targets' => implode(', ', array_map(fn ($x) => $x[0] === $x[1] ? $x[1] : "{$x[0]}={$x[1]}", Device::labeled((string) ($v['ping_targets'] ?? '')))),
                 'ping_count' => (int) ($v['ping_count'] ?? 10) ?: 10,
                 'ping_loss_pct' => (float) ($v['ping_loss_pct'] ?? 20) ?: 20,
                 'ping_max_ms' => isset($v['ping_max_ms']) ? (float) $v['ping_max_ms'] : null,
                 'pppoe_drop_pct' => (float) ($v['pppoe_drop_pct'] ?? config('noc.alerts.pppoe_drop_pct')),
                 'pppoe_drop_min' => (int) ($v['pppoe_drop_min'] ?? 5),
-                'pppoe_min' => isset($v['pppoe_min']) ? (int) $v['pppoe_min'] : null]
+                'pppoe_min' => isset($v['pppoe_min']) ? (int) $v['pppoe_min'] : null,
+                'pppoe_offline_days' => (int) ($v['pppoe_offline_days'] ?? 30) ?: 30]
             : array_filter(['pons' => $v['pons'] ?? '1,2,3,4', 'poll_seconds' => (int) ($v['poll_seconds'] ?? 120),
                 'weak_dbm' => (float) ($v['weak_dbm'] ?? -27), 'cmd_pre' => $v['cmd_pre'] ?? null,
                 'cmd_onu_info' => $v['cmd_onu_info'] ?? null, 'cmd_onu_optical' => $v['cmd_onu_optical'] ?? null,

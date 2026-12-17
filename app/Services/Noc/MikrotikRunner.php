@@ -27,12 +27,17 @@ class MikrotikRunner extends Runner
 
     private array $usage;
 
+    /** todos os logins PPPoE já vistos nesta RB: usuário => [ip, mac, primeira vez, última vez online] */
+    private array $known;
+
     public function __construct(Device $device, Monitor $monitor)
     {
         parent::__construct($device, $monitor);
         $this->ssh = new MikrotikSsh($device->mikrotikConfig());
         [, $saved] = Store::getState($this->key('usage_today'));
         $this->usage = $saved ?: ['day' => null, 'users' => []];
+        [, $known] = Store::getState($this->key('ppp_known'));
+        $this->known = $known ?: [];
     }
 
     protected function failRule(): string
@@ -73,6 +78,7 @@ class MikrotikRunner extends Runner
         $this->flag('wan_full', $pct >= $lim, 'link_cheio', "Link acima de {$lim}% da capacidade", 'Consumo do link normalizado', 'link_cheio');
 
         $this->sessions($r['sessions'], $now, $cfg);
+        $samples['pppoe.offline'] = $this->known($r['sessions'], $now, $cfg);
         $samples += $this->ping($r['ping'] ?? [], $cfg, $now);
         $this->usage($r, $now);
         Store::setState($this->key('rb'), $info, $now);
@@ -139,6 +145,35 @@ class MikrotikRunner extends Runner
     }
 
     /**
+     * Guarda todos os logins PPPoE que já conectaram na RB (os clientes autenticam por RADIUS,
+     * então a RB não tem a lista completa). Offline = já foi visto e não está conectado agora.
+     * Quem fica offline mais que "pppoe_offline_days" (padrão 30) sai da lista: cliente cancelado.
+     *
+     * @return int clientes offline
+     */
+    private function known(array $sessions, int $now, array $cfg): int
+    {
+        $ignore = array_map('mb_strtolower', $cfg['ppp_ignore']);
+        foreach ($sessions as $s) {
+            $old = $this->known[$s['user']] ?? null;
+            $this->known[$s['user']] = ['address' => $s['address'], 'mac' => $s['mac'], 'first' => $old['first'] ?? $now, 'last' => $now];
+        }
+        $keep = max(1, $cfg['pppoe_offline_days']) * 86400;
+        $online = array_flip(array_column($sessions, 'user'));
+        $offline = 0;
+        foreach ($this->known as $u => $k) {
+            if ($now - $k['last'] > $keep || in_array(mb_strtolower($u), $ignore, true)) {
+                unset($this->known[$u]);
+            } elseif (! isset($online[$u])) {
+                $offline++;
+            }
+        }
+        Store::setState($this->key('ppp_known'), $this->known, $now);
+
+        return $offline;
+    }
+
+    /**
      * Ping feito pela própria RB: perda de pacotes e latência por alvo.
      * Alarma na 2ª coleta seguida fora do limite e normaliza na 2ª seguida dentro (sem pisca-pisca).
      *
@@ -148,15 +183,17 @@ class MikrotikRunner extends Runner
     {
         $samples = [];
         $state = [];
+        $labels = array_column($cfg['ping_list'] ?? [], 0, 1);
         foreach ($results as $t => $p) {
             $k = self::pingKey($t);
+            $name = ($labels[$t] ?? $t) === $t ? $t : "{$labels[$t]} ({$t})";
             $samples["ping.{$k}.loss"] = $p['loss'];
             $samples["ping.{$k}.rtt"] = $p['rtt'];
-            $state[] = ['target' => $t, 'key' => $k] + $p;
+            $state[] = ['target' => $t, 'label' => $labels[$t] ?? $t, 'key' => $k] + $p;
             if ($p['error'] !== null) {
                 // sem permissão ou sem leitura: não decide nada, só registra uma vez
                 if (($this->pingHits[$t]['err'] ?? null) !== $p['error']) {
-                    Store::addEvent('info', $this->device->name, "Ping da RB para {$t}: {$p['error']}");
+                    Store::addEvent('info', $this->device->name, "Ping da RB para {$name}: {$p['error']}");
                 }
                 $this->pingHits[$t]['err'] = $p['error'];
 
@@ -171,18 +208,18 @@ class MikrotikRunner extends Runner
                 $h[$m] = $bad ? min(10, max(1, $h[$m] + 1)) : max(-10, min(-1, $h[$m] - 1));
             }
             $this->pingHits[$t] = $h;
-            $details = ['Destino' => $t, 'Perda' => $p['loss'] === null ? '—' : str_replace('.', ',', (string) $p['loss']).'%',
+            $details = ['Destino' => $name, 'Perda' => $p['loss'] === null ? '—' : str_replace('.', ',', (string) $p['loss']).'%',
                 'Latência média' => $p['rtt'] === null ? '—' : number_format($p['rtt'], 1, ',', '').' ms',
                 'Pings' => "{$p['received']} de {$p['sent']} responderam"];
             $lossOn = ($this->flags["ping_loss_{$k}"]['active'] ?? false) ? $h['loss'] > -2 : $h['loss'] >= 2;
             $this->flag("ping_loss_{$k}", $lossOn, 'rb_ping_perda',
-                $p['loss'] >= 100 ? "Ping da RB para {$t}: sem resposta (100% de perda)" : "Ping da RB para {$t}: perda de pacotes de {$details['Perda']}",
-                "Ping da RB para {$t}: perda de pacotes normalizada ({$details['Perda']})", 'link', $details);
+                $p['loss'] >= 100 ? "Ping da RB para {$name}: sem resposta (100% de perda)" : "Ping da RB para {$name}: perda de pacotes de {$details['Perda']}",
+                "Ping da RB para {$name}: perda de pacotes normalizada ({$details['Perda']})", 'link', $details);
             if ($cfg['ping_max_ms'] || isset($this->flags["ping_rtt_{$k}"])) {
                 $rttOn = $cfg['ping_max_ms'] && (($this->flags["ping_rtt_{$k}"]['active'] ?? false) ? $h['rtt'] > -2 : $h['rtt'] >= 2);
                 $this->flag("ping_rtt_{$k}", (bool) $rttOn, 'rb_ping_latencia',
-                    "Ping da RB para {$t}: latência alta ({$details['Latência média']}, limite ".(int) $cfg['ping_max_ms'].' ms)',
-                    "Ping da RB para {$t}: latência normalizada ({$details['Latência média']})", 'link', $details);
+                    "Ping da RB para {$name}: latência alta ({$details['Latência média']}, limite ".(int) $cfg['ping_max_ms'].' ms)',
+                    "Ping da RB para {$name}: latência normalizada ({$details['Latência média']})", 'link', $details);
             }
         }
         // alvo tirado da RB: fecha o alarme que tinha ficado aberto
@@ -200,7 +237,7 @@ class MikrotikRunner extends Runner
     /** Alvo do ping no nome da métrica (8.8.8.8 → 8_8_8_8). */
     public static function pingKey(string $target): string
     {
-        return preg_replace('/[^A-Za-z0-9]/', '_', $target);
+        return MikrotikSsh::metricKey($target);
     }
 
     /** Soma o consumo do link e de cada cliente no dia, para os relatórios. */

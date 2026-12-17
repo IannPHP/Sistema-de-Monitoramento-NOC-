@@ -72,7 +72,7 @@ class NocApiController extends Controller
             $k = fn ($n) => $rbDev->key($n);
             [$rbTs, $rb] = Store::getState($k('rb'));
             [, $sessions] = Store::getState($k('sessions'));
-            $keys = ['wan.rx_bps', 'wan.tx_bps', 'oltport.down_bps', 'oltport.up_bps', 'pppoe.count'];
+            $keys = ['wan.rx_bps', 'wan.tx_bps', 'oltport.down_bps', 'oltport.up_bps', 'pppoe.count', 'pppoe.offline'];
             $last = Store::latest(array_map($k, $keys), $poll * 4);
             $v = fn ($n) => $last[$k($n)] ?? null;
 
@@ -96,11 +96,14 @@ class NocApiController extends Controller
                 'peak_today_bps' => $peak ? max($peak) : null,
             ];
             $out['olt_traffic'] = ['down_bps' => $v('oltport.down_bps'), 'up_bps' => $v('oltport.up_bps'),
-                'source' => $rbDev->opt('olt_interface') ? 'rb' : null];
+                'source' => $rbDev->opt('olt_interface') ? 'rb' : null,
+                'ports' => $stale ? [] : ($rb['olt_ports'] ?? [])];
             [, $ping] = Store::getState($k('ping'));
             $out['rbping'] = $stale ? [] : array_values(array_filter($ping ?: [], fn ($p) => in_array($p['target'], $rbDev->mikrotikConfig()['ping_targets'], true)));
             $out['rbping_targets'] = $rbDev->mikrotikConfig()['ping_targets'];
-            $out['pppoe'] = ['count' => $sessions !== null && ! $stale ? count($sessions) : $v('pppoe.count')];
+            $out['rbping_labels'] = array_column($rbDev->mikrotikConfig()['ping_list'], 0);
+            $out['pppoe'] = ['count' => $sessions !== null && ! $stale ? count($sessions) : $v('pppoe.count'),
+                'offline' => $v('pppoe.offline')];
         }
 
         if ($oltDev) {
@@ -163,7 +166,7 @@ class NocApiController extends Controller
             // perda: o pior valor do intervalo, para um pico de perda não sumir na média
             $data = $keys ? Store::series($keys, $now - $span, $now, $step, $m === 'loss' ? 'max' : 'avg') : ['ts' => [], 'series' => []];
 
-            return ['step' => $step, 'labels' => $targets] + $data;
+            return ['step' => $step, 'labels' => $targets, 'names' => $dev ? array_column($dev->mikrotikConfig()['ping_list'], 0) : []] + $data;
         }
         [$type, $keys] = self::GROUPS[$group];
         $dev = $this->device($r, $type);
@@ -178,7 +181,7 @@ class NocApiController extends Controller
     {
         $dev = $this->device($r, 'mikrotik');
         if (! $dev) {
-            return ['ts' => null, 'sessions' => []];
+            return ['ts' => null, 'sessions' => [], 'offline' => []];
         }
         [$ts, $sessions] = Store::getState($dev->key('sessions'));
         [, $usage] = Store::getState($dev->key('usage_today'));
@@ -188,7 +191,18 @@ class NocApiController extends Controller
             unset($sessions[$i]['down_bytes'], $sessions[$i]['up_bytes']);
         }
 
-        return ['ts' => $ts, 'sessions' => $sessions ?? []];
+        // logins que já conectaram nesta RB e não estão conectados agora
+        [, $known] = Store::getState($dev->key('ppp_known'));
+        $online = array_flip(array_column($sessions ?? [], 'user'));
+        $offline = [];
+        foreach ($known ?: [] as $u => $k) {
+            if (! isset($online[$u])) {
+                $offline[] = ['user' => $u, 'address' => $k['address'], 'mac' => $k['mac'], 'last_seen' => $k['last'],
+                    'offline_s' => time() - $k['last']];
+            }
+        }
+
+        return ['ts' => $ts, 'sessions' => $sessions ?? [], 'offline' => $offline];
     }
 
     public function onus(Request $r)

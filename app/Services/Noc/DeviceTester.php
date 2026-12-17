@@ -64,9 +64,12 @@ class DeviceTester
         $fis = array_filter($p['ifaces'], fn ($i, $n) => ! str_starts_with($n, '<'), ARRAY_FILTER_USE_BOTH);
         uasort($fis, fn ($a, $b) => ($b['rx'] + $b['tx']) <=> ($a['rx'] + $a['tx']));
         $pingRows = [];
-        foreach (MikrotikSsh::pingResults($p['ping'], $cfg['ping_targets'], max(3, min(20, $cfg['ping_count']))) as $t => $r) {
+        foreach (MikrotikSsh::pingResults($p['ping'], $cfg['ping_targets'], (new MikrotikSsh($cfg))->pingCount()) as $t => $r) {
             $pingRows[] = ["Ping da RB para {$t}", $r['error'] !== null ? 'Falhou: '.$r['error']
                 : "{$r['received']} de {$r['sent']} responderam · perda {$r['loss']}%".($r['rtt'] !== null ? ' · média '.number_format($r['rtt'], 1, ',', '').' ms' : '')];
+        }
+        foreach ($cfg['olt_ports'] as [$label, $iface]) {
+            $pingRows[] = ["Porta da OLT {$label}", isset($p['ifaces'][$iface]) ? ($p['ifaces'][$iface]['running'] ? "{$iface}: no ar" : "{$iface}: SEM LINK") : "{$iface}: NÃO ENCONTRADA"];
         }
         $table = [];
         foreach (array_slice($fis, 0, 8, true) as $n => $i) {

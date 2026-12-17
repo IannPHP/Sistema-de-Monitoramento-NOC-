@@ -63,9 +63,9 @@
       <div class="field"><label for="wan_capacity_mbps">Capacidade contratada (Mbps)</label>
         <input id="wan_capacity_mbps" name="wan_capacity_mbps" type="number" min="1" step="any" value="{{ $o('wan_capacity_mbps', 1000) }}">
       </div>
-      <div class="field"><label for="olt_interface">Porta da RB ligada na OLT <span class="hint">opcional</span></label>
-        <input id="olt_interface" name="olt_interface" value="{{ $o('olt_interface') }}" placeholder="Ex.: ether3">
-        <small>Mostra o tráfego da OLT no painel.</small>
+      <div class="field"><label for="olt_interface">Portas da RB ligadas na OLT <span class="hint">opcional</span></label>
+        <input id="olt_interface" name="olt_interface" value="{{ $o('olt_interface') }}" placeholder="Ex.: PON1=ether6, PON2=ether4">
+        <small>Uma por PON, separadas por vírgula. O painel soma todas (como uma LAG) e mostra cada uma.</small>
       </div>
       <div class="field"><label for="ppp_ignore">Logins PPPoE que não são clientes <span class="hint">opcional</span></label>
         <input id="ppp_ignore" name="ppp_ignore" value="{{ $o('ppp_ignore') }}" placeholder="Ex.: poplink">
@@ -77,13 +77,14 @@
   <section class="fs" data-type="mikrotik">
     <h2>Ping feito pela RB <span class="hint">a própria RB pinga os destinos a cada coleta e o painel alarma perda de pacotes</span></h2>
     <div class="row">
-      <div class="field"><label for="ping_targets">Destinos do ping <span class="hint">até 3, opcional</span></label>
-        <input id="ping_targets" name="ping_targets" value="{{ $o('ping_targets') }}" placeholder="Ex.: 8.8.8.8, 1.1.1.1">
-        <small>IP ou nome, separados por vírgula. Em branco = sem ping. O usuário da RB precisa da permissão "test".</small>
+      <div class="field"><label for="ping_targets">Destinos do ping <span class="hint">até {{ \App\Models\Device::PING_MAX }}, opcional</span></label>
+        <input id="ping_targets" name="ping_targets" value="{{ $o('ping_targets') }}" placeholder="Ex.: Google=google.com, YouTube=youtube.com">
+        <small>Nome=endereço, separados por vírgula (o nome é opcional). O usuário da RB precisa da permissão "test".
+          <button type="button" class="linkbtn" onclick="document.getElementById('ping_targets').value='{{ \App\Models\Device::PING_SUGESTAO }}'">Usar os sites principais</button></small>
       </div>
       <div class="field"><label for="ping_count">Pings por coleta</label>
         <input id="ping_count" name="ping_count" type="number" min="3" max="20" value="{{ $o('ping_count', 10) }}">
-        <small>Cada ping a cada 0,2 s (10 pings ≈ 2 s por destino).</small>
+        <small>Por destino. Com muitos destinos o sistema reduz sozinho (até 40 pings por coleta no total).</small>
       </div>
       <div class="field"><label for="ping_loss_pct">Alarmar perda a partir de (%)</label>
         <input id="ping_loss_pct" name="ping_loss_pct" type="number" min="1" max="100" step="any" value="{{ $o('ping_loss_pct', 20) }}">
@@ -108,6 +109,10 @@
       </div>
       <div class="field"><label for="pppoe_min">Alarmar se ficar abaixo de (clientes online) <span class="hint">opcional</span></label>
         <input id="pppoe_min" name="pppoe_min" type="number" min="1" value="{{ $o('pppoe_min') }}" placeholder="Ex.: 50">
+      </div>
+      <div class="field"><label for="pppoe_offline_days">Tirar da lista de offline depois de (dias)</label>
+        <input id="pppoe_offline_days" name="pppoe_offline_days" type="number" min="1" max="365" value="{{ $o('pppoe_offline_days', 30) }}">
+        <small>Cliente que não conecta há mais tempo que isso conta como cancelado.</small>
       </div>
     </div>
   </section>

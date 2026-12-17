@@ -131,7 +131,11 @@ A permissão `test` só serve para o **ping feito pela RB** (não deixa mudar na
 /user group set noc-leitura policy=ssh,read,test
 ```
 
-**Ping feito pela RB**: em "Ping feito pela RB" no cadastro, coloque até 3 destinos (ex.: `8.8.8.8, 1.1.1.1`). A cada coleta a própria RB manda 10 pings para cada destino (um a cada 0,2 s) e o painel guarda a perda (%) e a latência média, com gráfico no painel. Alarma perda de pacotes a partir do limite (padrão 20%) e, se preenchido, latência acima do limite, sempre na 2ª coleta seguida. Sem a permissão `test` o **Testar** mostra "a RB recusou o ping".
+**Portas da OLT**: em "Portas da RB ligadas na OLT", uma por PON com nome opcional (ex.: `PON1=ether6, PON2=ether4`). O gráfico mostra a soma (como uma LAG) e cada PON aparece em cima dele.
+
+**PPPoE offline**: o painel guarda todo login que já conectou na RB e mostra quem está offline (aba Offline da tabela e contador). Quem fica mais de 30 dias sem conectar sai da lista (ajustável no cadastro).
+
+**Ping feito pela RB**: em "Ping feito pela RB" no cadastro, coloque até 8 destinos com nome (ex.: `Google=google.com, YouTube=youtube.com`; o botão "Usar os sites principais" preenche). A cada coleta a própria RB pinga cada destino (até 40 pings no total, um a cada 0,15 s) e o painel guarda a perda (%) e a latência média, com gráfico no painel. Alarma perda de pacotes a partir do limite (padrão 20%) e, se preenchido, latência acima do limite, sempre na 2ª coleta seguida. Sem a permissão `test` o **Testar** mostra "a RB recusou o ping".
 
 **Alarmes de PPPoE** (no cadastro da RB): queda em massa quando caem pelo menos X% **e** pelo menos N clientes, comparando com o maior número de sessões dos últimos 3 minutos (padrão 10% e 5 clientes); e, se preenchido, alarme quando os clientes online ficam abaixo de um mínimo.
 

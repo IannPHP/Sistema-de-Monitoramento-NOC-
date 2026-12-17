@@ -47,7 +47,8 @@ class MikrotikSsh
 
     /**
      * Ping feito pela própria RB para cada alvo. Só lê (o ping não muda nada na RB).
-     * Intervalo de 200 ms: 10 pings levam uns 2 segundos por alvo.
+     * Intervalo de 150 ms e no máximo 40 pings por coleta somando os destinos
+     * (6 destinos = 6 pings cada, uns 6 segundos no total).
      */
     private function pingLines(): array
     {
@@ -55,16 +56,24 @@ class MikrotikSsh
         $out = [];
         foreach ($this->cfg['ping_targets'] ?? [] as $t) {
             $t = self::safeTarget($t);
-            $out[] = ':do {:foreach p in=[/ping '.$t.' count='.$n.' interval=200ms as-value] do={:put ("PING|'.$t.'|".($p->"time")."|".($p->"status"))}}'
-                .' on-error={:do {:local r [/ping '.$t.' count='.$n.' interval=200ms]; :put ("PINGN|'.$t.'|'.$n.'|".$r)} on-error={:put "PINGE|'.$t.'"}}';
+            $out[] = ':do {:foreach p in=[/ping '.$t.' count='.$n.' interval=150ms as-value] do={:put ("PING|'.$t.'|".($p->"time")."|".($p->"status"))}}'
+                .' on-error={:do {:local r [/ping '.$t.' count='.$n.' interval=150ms]; :put ("PINGN|'.$t.'|'.$n.'|".$r)} on-error={:put "PINGE|'.$t.'"}}';
         }
 
         return $out;
     }
 
-    private function pingCount(): int
+    public function pingCount(): int
     {
-        return max(3, min(20, (int) ($this->cfg['ping_count'] ?? 10)));
+        $n = max(1, count($this->cfg['ping_targets'] ?? []));
+
+        return max(3, min(20, (int) ($this->cfg['ping_count'] ?? 10), intdiv(40, $n)));
+    }
+
+    /** Nome de interface ou destino no nome da métrica (ether6 → ether6, 8.8.8.8 → 8_8_8_8). */
+    public static function metricKey(string $name): string
+    {
+        return preg_replace('/[^A-Za-z0-9]/', '_', $name);
     }
 
     /** IPv4 ou nome de host simples (nada que vire comando no RouterOS). */
@@ -115,7 +124,7 @@ class MikrotikSsh
                 $out[$t] = ['sent' => 0, 'received' => 0, 'loss' => null, 'rtt' => null, 'error' => 'sem resposta do ping'];
             } elseif ($l['error']) {
                 $out[$t] = ['sent' => 0, 'received' => 0, 'loss' => null, 'rtt' => null,
-                    'error' => 'a RB recusou o ping (falta a permissão "test" no grupo do usuário)'];
+                    'error' => 'a RB não conseguiu pingar (falta a permissão "test" no grupo do usuário ou a RB não achou o nome no DNS)'];
             } elseif ($l['times'] !== null) {
                 $ok = array_values(array_filter($l['times'], fn ($x) => $x !== null));
                 $recv = min($count, count($ok));
@@ -303,11 +312,22 @@ class MikrotikSsh
             'wan.rx_bps' => $rx, 'wan.tx_bps' => $tx,
             'wan.rx_bytes' => $rxb, 'wan.tx_bytes' => $txb,
         ];
-        if (! empty($this->cfg['olt_interface'])) {
-            [$orx, $otx] = $rates($this->cfg['olt_interface']);
+        // portas da RB ligadas na OLT (uma por PON): cada uma e a soma de todas, como uma LAG
+        $oltPorts = [];
+        foreach ($this->cfg['olt_ports'] ?? [] as [$label, $iface]) {
+            [$orx, $otx] = $rates($iface);
             // visto da RB: o que sai pela porta da OLT é o download dos clientes
-            $samples['oltport.down_bps'] = $otx;
-            $samples['oltport.up_bps'] = $orx;
+            $k = self::metricKey($iface);
+            $samples["oltport.{$k}.down_bps"] = $otx;
+            $samples["oltport.{$k}.up_bps"] = $orx;
+            $oltPorts[] = ['label' => $label, 'interface' => $iface, 'down_bps' => $otx, 'up_bps' => $orx,
+                'running' => $d['ifaces'][$iface]['running'] ?? null];
+        }
+        if ($oltPorts) {
+            $down = array_filter(array_column($oltPorts, 'down_bps'), fn ($x) => $x !== null);
+            $up = array_filter(array_column($oltPorts, 'up_bps'), fn ($x) => $x !== null);
+            $samples['oltport.down_bps'] = $down ? array_sum($down) : null;
+            $samples['oltport.up_bps'] = $up ? array_sum($up) : null;
         }
         $res = $d['res'];
         $samples['rb.cpu'] = $res['cpu'] ?? null;
@@ -334,6 +354,7 @@ class MikrotikSsh
             'uptime_s' => self::uptime($res['uptime'] ?? null), 'cpu' => $samples['rb.cpu'], 'mem_pct' => $samples['rb.mem_pct'],
             'wan_interface' => $wanName, 'wan_up' => (bool) $samples['wan.up'],
             'link_rate' => $d['link']['rate'] ?? null, 'link_status' => $d['link']['status'] ?? null,
+            'olt_ports' => $oltPorts,
         ];
 
         return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions, 'dt' => $dt, 'ping' => $ping];

@@ -80,6 +80,7 @@ class MikrotikRunner extends Runner
         $this->sessions($r['sessions'], $now, $cfg);
         $samples['pppoe.offline'] = $this->known($r['sessions'], $now, $cfg);
         $samples += $this->ping($r['ping'] ?? [], $cfg, $now);
+        $info['olt_ping'] = $this->oltPing($r['olt_ping'] ?? null, $cfg, $samples);
         $this->usage($r, $now);
         Store::setState($this->key('rb'), $info, $now);
         $this->write($now, $samples);
@@ -232,6 +233,35 @@ class MikrotikRunner extends Runner
         Store::setState($this->key('ping'), $state, $now);
 
         return $samples;
+    }
+
+    private int $oltPingFails = 0;
+
+    /**
+     * Ping da RB até o IP de gerência da OLT: latência no painel e alarme "OLT não responde ao ping"
+     * (2 coletas seguidas sem nenhuma resposta).
+     */
+    private function oltPing(?array $p, array $cfg, array &$samples): ?array
+    {
+        if (! $cfg['olt_ping_ip']) {
+            if (isset($this->flags['olt_ping_down'])) {
+                $this->flag('olt_ping_down', false, 'olt_sem_ping', '', 'Ping da OLT pela RB desligado', 'equipamento');
+            }
+
+            return null;
+        }
+        if (! $p || $p['error'] !== null) {
+            return ['target' => $cfg['olt_ping_ip'], 'loss' => null, 'rtt' => null, 'error' => $p['error'] ?? 'sem resposta do ping'];
+        }
+        $samples['oltping.rtt'] = $p['rtt'];
+        $samples['oltping.loss'] = $p['loss'];
+        $this->oltPingFails = $p['loss'] >= 100 ? $this->oltPingFails + 1 : 0;
+        $was = $this->flags['olt_ping_down']['active'] ?? false;
+        $this->flag('olt_ping_down', $was ? $p['loss'] >= 100 : $this->oltPingFails >= 2, 'olt_sem_ping',
+            "OLT ({$cfg['olt_ping_ip']}) não responde ao ping da RB", "OLT ({$cfg['olt_ping_ip']}) respondendo novamente ao ping da RB", 'equipamento',
+            ['Destino' => $cfg['olt_ping_ip'], 'Perda' => str_replace('.', ',', (string) $p['loss']).'%']);
+
+        return ['target' => $cfg['olt_ping_ip'], 'loss' => $p['loss'], 'rtt' => $p['rtt'], 'error' => null];
     }
 
     /** Alvo do ping no nome da métrica (8.8.8.8 → 8_8_8_8). */

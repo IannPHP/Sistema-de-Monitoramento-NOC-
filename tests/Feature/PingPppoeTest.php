@@ -202,4 +202,24 @@ class PingPppoeTest extends TestCase
         $r->tick(1015 + 86401);
         $this->assertEquals(0, Store::latest([$d->key('pppoe.offline')], PHP_INT_MAX)[$d->key('pppoe.offline')]);
     }
+
+    public function test_rb_pinga_a_olt_e_alarma_sem_resposta(): void
+    {
+        $d = Device::create(['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22,
+            'options' => ['wan_interface' => 'ether2', 'olt_ping_ip' => '192.168.0.88']]);
+        $ssh = new MikrotikSsh($d->mikrotikConfig());
+        $this->assertStringContainsString('/ping 192.168.0.88 count=', $ssh->script());
+        $c = fn ($loss, $rtt) => ['olt_ping' => ['sent' => 10, 'received' => 10 - (int) ($loss / 10), 'loss' => $loss, 'rtt' => $rtt, 'error' => null]] + $this->coleta(5);
+        $q = [$c(0.0, 1.4), $c(100.0, null), $c(100.0, null), $c(0.0, 1.2)];
+        $r = $this->runner($d, $q);
+        $r->tick(1000);
+        $this->assertEquals(1.4, Store::latest([$d->key('oltping.rtt')], PHP_INT_MAX)[$d->key('oltping.rtt')]);
+        $r->tick(1015);
+        $this->assertArrayNotHasKey('olt_ping_down', $this->active($r));
+        $r->tick(1030);
+        $this->assertSame('critico', $this->active($r)['olt_ping_down']);
+        $r->tick(1045);
+        $this->assertArrayNotHasKey('olt_ping_down', $this->active($r));
+        $this->assertSame('192.168.0.88', Store::getState($d->key('rb'))[1]['olt_ping']['target']);
+    }
 }

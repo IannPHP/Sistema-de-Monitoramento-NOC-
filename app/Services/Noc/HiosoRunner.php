@@ -26,15 +26,40 @@ class HiosoRunner extends Runner
         return 'olt_sem_resposta';
     }
 
+    /** Último ping da RB até esta OLT (até 2 minutos), ou null se nenhuma RB pinga este IP. */
+    private function rbPing(string $host): ?array
+    {
+        foreach (Device::where('type', 'mikrotik')->where('active', true)->get() as $rb) {
+            if (($rb->opt('olt_ping_ip')) === $host) {
+                [$ts, $info] = Store::getState($rb->key('rb'));
+                $p = $info['olt_ping'] ?? null;
+                if (! $ts || time() - $ts > 120 || ! $p || $p['error'] !== null) {
+                    return ['ms' => null, 'loss' => null];
+                }
+
+                return ['ms' => $p['rtt'], 'loss' => $p['loss']];
+            }
+        }
+
+        return null;
+    }
+
     public function tick(int $now): void
     {
         $cfg = $this->device->hiosoConfig();
-        $ping = HiosoOlt::ping($cfg['host']);
-        $up = $ping['loss'] < 100;
+        // Se uma RB pinga esta OLT (IP de gerência no cadastro da RB), usa o ping da RB: o servidor
+        // do painel fica fora da rede do provedor e não alcança o IP interno da OLT. O alarme fica com a RB.
+        $viaRb = $this->rbPing($cfg['host']);
+        $ping = $viaRb ?? HiosoOlt::ping($cfg['host']);
+        $up = $ping['loss'] !== null && $ping['loss'] < 100;
         $samples = ['olt.ping_ms' => $ping['ms'], 'olt.loss_pct' => $ping['loss'], 'olt.up' => $up ? 1 : 0];
         [, $prev] = Store::getState($this->key('olt'));
-        $state = array_merge($prev ?: [], ['up' => $up, 'ping_ms' => $ping['ms'], 'loss_pct' => $ping['loss']]);
-        $this->flag('olt_down', ! $up, 'olt_sem_ping', 'OLT não responde ao ping', 'OLT respondendo novamente', 'equipamento');
+        $state = array_merge($prev ?: [], ['up' => $up, 'ping_ms' => $ping['ms'], 'loss_pct' => $ping['loss'], 'ping_via' => $viaRb ? 'rb' : 'servidor']);
+        if (! $viaRb) {
+            $this->flag('olt_down', ! $up, 'olt_sem_ping', 'OLT não responde ao ping', 'OLT respondendo novamente', 'equipamento');
+        } elseif (isset($this->flags['olt_down'])) {
+            $this->flag('olt_down', false, 'olt_sem_ping', '', 'Ping da OLT agora é feito pela RB', 'equipamento');
+        }
 
         if ($now - $this->lastTelnet >= $cfg['poll_seconds']) {
             $this->lastTelnet = $now;

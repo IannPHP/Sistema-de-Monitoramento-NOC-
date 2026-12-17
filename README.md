@@ -133,6 +133,8 @@ A permissão `test` só serve para o **ping feito pela RB** (não deixa mudar na
 
 **Portas da OLT**: em "Portas da RB ligadas na OLT", uma por PON com nome opcional (ex.: `PON1=ether6, PON2=ether4`). O gráfico mostra a soma (como uma LAG) e cada PON aparece em cima dele.
 
+**Latência até a OLT**: em "IP de gerência da OLT" (cadastro da RB), coloque o IP interno da OLT. A própria RB pinga a OLT, porque o servidor do painel fica fora da rede do provedor e não alcança esse IP.
+
 **PPPoE offline**: o painel guarda todo login que já conectou na RB e mostra quem está offline (aba Offline da tabela e contador). Quem fica mais de 30 dias sem conectar sai da lista (ajustável no cadastro).
 
 **Ping feito pela RB**: em "Ping feito pela RB" no cadastro, coloque até 8 destinos com nome (ex.: `Google=google.com, YouTube=youtube.com`; o botão "Usar os sites principais" preenche). A cada coleta a própria RB pinga cada destino (até 40 pings no total, um a cada 0,15 s) e o painel guarda a perda (%) e a latência média, com gráfico no painel. Alarma perda de pacotes a partir do limite (padrão 20%) e, se preenchido, latência acima do limite, sempre na 2ª coleta seguida. Sem a permissão `test` o **Testar** mostra "a RB recusou o ping".

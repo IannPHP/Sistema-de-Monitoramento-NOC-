@@ -316,6 +316,15 @@
         <td class="r num">${p.offline ? `<span class="pill off">${p.offline}</span>` : "0"}</td>
         <td class="r num"><span class="sig ${sigClass(p.avg_rx, weakDbm)}">${p.avg_rx == null ? "—" : nf1.format(p.avg_rx)}</span></td>
         <td class="r num"><span class="sig ${sigClass(p.worst_rx, weakDbm)}">${p.worst_rx == null ? "—" : nf1.format(p.worst_rx)}</span></td></tr>`).join("");
+    } else if (o.olt_ping) {
+      // sem OLT cadastrada, mas a RB pinga o IP de gerência dela
+      const p = o.olt_ping, ok = p.loss == null ? null : p.loss < 100;
+      $("oltlabel").textContent = "OLT";
+      $("pons").innerHTML = "";
+      setStatus($("oltstatus"), ok, ok == null ? "Sem dados" : ok ? "Respondendo" : "Sem resposta");
+      $("oltsub").textContent = `ping pela RB ${p.rtt == null ? "—" : nf1.format(p.rtt) + " ms"} · perda ${p.loss == null ? "—" : nf0.format(p.loss) + "%"}`;
+      $("oltkv").innerHTML = [["IP de gerência", p.target], ["Latência (ping pela RB)", p.rtt == null ? "—" : nf1.format(p.rtt) + " ms"],
+        ["Perda", p.loss == null ? "—" : nf1.format(p.loss) + "%"]].map(([k, v]) => `<dt>${esc(k)}</dt><dd class="num">${esc(v)}</dd>`).join("");
     } else {
       $("oltlabel").textContent = "OLT";
       $("pons").innerHTML = "";
@@ -323,6 +332,7 @@
       $("oltsub").textContent = "Cadastre a OLT em Administração";
       $("oltkv").innerHTML = "<dt>Status</dt><dd>Aguardando configuração</dd>";
     }
+    $("pinghint").textContent = o.olt_ping ? `ping feito pela RB até ${o.olt_ping.target}` : "ping (ms)";
     const nports = (o.olt_traffic?.ports || []).length;
     $("oltsrc").textContent = o.olt_traffic?.source ? (nports > 1 ? `soma das ${nports} portas da RB ligadas à OLT` : "medido na porta da RB ligada à OLT") : "";
 

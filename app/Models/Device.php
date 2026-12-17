@@ -69,6 +69,8 @@ class Device extends Model
             'olt_interface' => $this->opt('olt_interface'),
             // portas da RB ligadas na OLT (uma por PON), somadas como uma LAG: [[nome, interface], ...]
             'olt_ports' => self::labeled((string) $this->opt('olt_interface', '')),
+            // IP de gerência da OLT: a própria RB pinga (latência até a OLT no painel)
+            'olt_ping_ip' => $this->opt('olt_ping_ip') ?: null,
             // logins PPPoE que não são clientes (ex.: o link que chega por PPPoE)
             'ppp_ignore' => self::list((string) $this->opt('ppp_ignore', '')),
             // ping feito pela própria RB (vazio = desligado)

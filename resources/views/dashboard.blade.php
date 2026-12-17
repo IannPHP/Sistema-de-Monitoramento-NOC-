@@ -154,7 +154,7 @@
     </div>
 
     <div class="panel span-6">
-      <h2>Latência até a OLT <span class="hint">ping (ms)</span></h2>
+      <h2>Latência até a OLT <span class="hint" id="pinghint">ping (ms)</span></h2>
       <div class="chart" id="c-ping" style="min-height:180px"></div>
     </div>
     <div class="panel span-6">

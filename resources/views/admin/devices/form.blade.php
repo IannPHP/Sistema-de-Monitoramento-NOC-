@@ -67,6 +67,10 @@
         <input id="olt_interface" name="olt_interface" value="{{ $o('olt_interface') }}" placeholder="Ex.: PON1=ether6, PON2=ether4">
         <small>Uma por PON, separadas por vírgula. O painel soma todas (como uma LAG) e mostra cada uma.</small>
       </div>
+      <div class="field"><label for="olt_ping_ip">IP de gerência da OLT <span class="hint">opcional</span></label>
+        <input id="olt_ping_ip" name="olt_ping_ip" value="{{ $o('olt_ping_ip') }}" placeholder="Ex.: 192.168.0.88">
+        <small>A própria RB pinga a OLT: mostra a latência até a OLT no painel e alarma se ela parar de responder.</small>
+      </div>
       <div class="field"><label for="ppp_ignore">Logins PPPoE que não são clientes <span class="hint">opcional</span></label>
         <input id="ppp_ignore" name="ppp_ignore" value="{{ $o('ppp_ignore') }}" placeholder="Ex.: poplink">
         <small>Separados por vírgula. Ficam fora da contagem de clientes e dos relatórios.</small>

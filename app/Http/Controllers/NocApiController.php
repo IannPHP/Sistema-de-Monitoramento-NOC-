@@ -100,6 +100,7 @@ class NocApiController extends Controller
                 'ports' => $stale ? [] : ($rb['olt_ports'] ?? [])];
             [, $ping] = Store::getState($k('ping'));
             $out['rbping'] = $stale ? [] : array_values(array_filter($ping ?: [], fn ($p) => in_array($p['target'], $rbDev->mikrotikConfig()['ping_targets'], true)));
+            $out['olt_ping'] = $stale ? null : ($rb['olt_ping'] ?? null);
             $out['rbping_targets'] = $rbDev->mikrotikConfig()['ping_targets'];
             $out['rbping_labels'] = array_column($rbDev->mikrotikConfig()['ping_list'], 0);
             $out['pppoe'] = ['count' => $sessions !== null && ! $stale ? count($sessions) : $v('pppoe.count'),
@@ -169,6 +170,11 @@ class NocApiController extends Controller
             return ['step' => $step, 'labels' => $targets, 'names' => $dev ? array_column($dev->mikrotikConfig()['ping_list'], 0) : []] + $data;
         }
         [$type, $keys] = self::GROUPS[$group];
+        // latência até a OLT: se a RB pinga a OLT, usa o ping da RB (o servidor do painel não alcança a rede interna)
+        $rb = $group === 'ping' ? $this->device($r, 'mikrotik') : null;
+        if ($rb && $rb->mikrotikConfig()['olt_ping_ip']) {
+            return ['step' => $step] + Store::series([$rb->key('oltping.rtt')], $now - $span, $now, $step);
+        }
         $dev = $this->device($r, $type);
         if (! $dev) {
             return ['step' => $step, 'ts' => [], 'series' => array_map(fn () => [], $keys)];

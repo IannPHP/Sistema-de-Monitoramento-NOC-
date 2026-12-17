@@ -189,6 +189,7 @@ class DeviceController extends Controller
             'pppoe_drop_min' => 'nullable|integer|between:1,100000',
             'pppoe_min' => 'nullable|integer|between:1,100000',
             'pppoe_offline_days' => 'nullable|integer|between:1,365',
+            'olt_ping_ip' => 'nullable|ipv4',
             'pons' => ['nullable', 'regex:/^[0-9\/ ,]+$/'],
             'poll_seconds' => 'nullable|integer|between:30,3600',
             'weak_dbm' => 'nullable|numeric|between:-45,-5',
@@ -197,6 +198,7 @@ class DeviceController extends Controller
             'cmd_onu_optical' => 'nullable|string|max:200',
             'cmd_olt_optical' => 'nullable|string|max:200',
         ], [
+            'olt_ping_ip.ipv4' => 'Use o IP de gerência da OLT (ex.: 192.168.0.88).',
             'host.regex' => 'Use só o IP ou nome do host (ex.: 192.168.0.1), sem http:// nem espaços.',
             'wan_interface.regex' => 'Nome de interface inválido (ex.: ether2, sfp-sfpplus1).',
             'ppp_ignore.regex' => 'Use só os logins separados por vírgula (ex.: poplink).',
@@ -225,7 +227,8 @@ class DeviceController extends Controller
                 'pppoe_drop_pct' => (float) ($v['pppoe_drop_pct'] ?? config('noc.alerts.pppoe_drop_pct')),
                 'pppoe_drop_min' => (int) ($v['pppoe_drop_min'] ?? 5),
                 'pppoe_min' => isset($v['pppoe_min']) ? (int) $v['pppoe_min'] : null,
-                'pppoe_offline_days' => (int) ($v['pppoe_offline_days'] ?? 30) ?: 30]
+                'pppoe_offline_days' => (int) ($v['pppoe_offline_days'] ?? 30) ?: 30,
+                'olt_ping_ip' => $v['olt_ping_ip'] ?? null]
             : array_filter(['pons' => $v['pons'] ?? '1,2,3,4', 'poll_seconds' => (int) ($v['poll_seconds'] ?? 120),
                 'weak_dbm' => (float) ($v['weak_dbm'] ?? -27), 'cmd_pre' => $v['cmd_pre'] ?? null,
                 'cmd_onu_info' => $v['cmd_onu_info'] ?? null, 'cmd_onu_optical' => $v['cmd_onu_optical'] ?? null,

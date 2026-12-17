@@ -54,7 +54,7 @@ class MikrotikSsh
     {
         $n = $this->pingCount();
         $out = [];
-        foreach ($this->cfg['ping_targets'] ?? [] as $t) {
+        foreach ($this->pingAll() as $t) {
             $t = self::safeTarget($t);
             $out[] = ':do {:foreach p in=[/ping '.$t.' count='.$n.' interval=150ms as-value] do={:put ("PING|'.$t.'|".($p->"time")."|".($p->"status"))}}'
                 .' on-error={:do {:local r [/ping '.$t.' count='.$n.' interval=150ms]; :put ("PINGN|'.$t.'|'.$n.'|".$r)} on-error={:put "PINGE|'.$t.'"}}';
@@ -63,9 +63,20 @@ class MikrotikSsh
         return $out;
     }
 
+    /** Destinos do ping + o IP de gerência da OLT (a RB alcança a OLT; o servidor do painel não). */
+    public function pingAll(): array
+    {
+        $all = $this->cfg['ping_targets'] ?? [];
+        if (! empty($this->cfg['olt_ping_ip'])) {
+            $all[] = $this->cfg['olt_ping_ip'];
+        }
+
+        return array_values(array_unique($all));
+    }
+
     public function pingCount(): int
     {
-        $n = max(1, count($this->cfg['ping_targets'] ?? []));
+        $n = max(1, count($this->pingAll()));
 
         return max(3, min(20, (int) ($this->cfg['ping_count'] ?? 10), intdiv(40, $n)));
     }
@@ -347,7 +358,9 @@ class MikrotikSsh
 
         $this->prev = $d['ifaces'];
         $this->prevTs = $now;
-        $ping = self::pingResults($d['ping'], $this->cfg['ping_targets'] ?? [], $this->pingCount());
+        $all = self::pingResults($d['ping'], $this->pingAll(), $this->pingCount());
+        $ping = array_intersect_key($all, array_flip($this->cfg['ping_targets'] ?? []));
+        $oltPing = ! empty($this->cfg['olt_ping_ip']) ? ($all[$this->cfg['olt_ping_ip']] ?? null) : null;
 
         $info = [
             'identity' => $d['ident'], 'board' => $res['board'] ?? null, 'version' => $res['version'] ?? null,
@@ -357,6 +370,6 @@ class MikrotikSsh
             'olt_ports' => $oltPorts,
         ];
 
-        return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions, 'dt' => $dt, 'ping' => $ping];
+        return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions, 'dt' => $dt, 'ping' => $ping, 'olt_ping' => $oltPing];
     }
 }

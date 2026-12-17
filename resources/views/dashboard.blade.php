@@ -76,10 +76,16 @@
   <section class="tiles others" id="others" hidden></section>
 
   <section class="grid">
-    <div class="panel span-12">
-      <h2>Tráfego do link <span id="wanif2">ether1</span>
-        <span class="hint right" id="wanhint"></span></h2>
-      <div class="chart tall" id="c-wan"></div>
+    <div class="span-12 wanrow">
+      <div class="bigstats">
+        <div class="panel big dn"><span class="bl">Download agora</span><b id="bigdn">—</b></div>
+        <div class="panel big up"><span class="bl">Upload agora</span><b id="bigup">—</b></div>
+      </div>
+      <div class="panel">
+        <h2>Tráfego do link <span id="wanif2">ether1</span>
+          <span class="hint right" id="wanhint"></span></h2>
+        <div class="chart tall" id="c-wan"></div>
+      </div>
     </div>
 
     <div class="panel span-12" id="equippanel" hidden>

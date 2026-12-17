@@ -343,6 +343,8 @@
     $("wanlink").textContent = [w.link_rate && `Negociado em ${w.link_rate}`, w.capacity_bps && `Contratado ${bps(w.capacity_bps)}`].filter(Boolean).join(" · ") || "—";
     $("rx").innerHTML = bps(w.rx_bps, true);
     $("tx").innerHTML = bps(w.tx_bps, true);
+    $("bigdn").innerHTML = bps(w.rx_bps, true);
+    $("bigup").innerHTML = bps(w.tx_bps, true);
     const pct = w.capacity_bps && w.rx_bps != null ? Math.min(100, (w.rx_bps / w.capacity_bps) * 100) : null;
     $("rxbar").style.width = (pct ?? 0) + "%";
     $("rxbar").style.background = pct >= 90 ? "var(--crit)" : pct >= 75 ? "var(--warn)" : "var(--down)";

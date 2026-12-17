@@ -311,8 +311,10 @@ body.no-olt #rbpanel { grid-column: span 12; }
 .eqico { width: 15px; height: 15px; vertical-align: -2px; margin-right: 6px; color: #8fbcec; flex: none; }
 
 /* tabela embaixo dos gráficos de tráfego (estilo Grafana) */
-.lgt { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
-.lgt table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; flex: 1 1 320px; max-width: 560px; }
+.lgt { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-top: 8px; }
+.lgt table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; width: 100%; }
+.lgt tbody tr { border-top: 1px solid var(--line, #263040); }
+.lgt .scl { align-self: flex-end; }
 .lgt th { color: #e8833a; font-weight: 600; text-align: right; padding: 3px 8px; }
 .lgt th:first-child, .lgt td:first-child { text-align: left; padding-left: 0; }
 .lgt td { text-align: right; padding: 3px 8px; color: var(--muted); white-space: nowrap; }
@@ -323,3 +325,19 @@ body.no-olt #rbpanel { grid-column: span 12; }
 .lgt .scl button { background: transparent; border: 1px solid var(--line, #263040); color: var(--muted); border-radius: 6px; padding: 2px 8px; font: inherit; cursor: pointer; }
 .lgt .scl button.on { color: var(--text); border-color: var(--brand, #3b70a2); background: rgba(59,112,162,.15); }
 @media (max-width: 760px) { .lgt table { font-size: 11px; } .lgt th, .lgt td { padding: 3px 4px; } }
+
+/* números grandes de download/upload ao lado do gráfico do link (estilo Grafana) */
+.wanrow { display: grid; grid-template-columns: minmax(170px, 15%) minmax(0, 1fr); gap: 14px; }
+.bigstats { display: grid; grid-template-rows: 1fr 1fr; gap: 14px; }
+.big { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; position: relative; }
+.big .bl { position: absolute; top: 12px; left: 14px; font-size: 12px; color: var(--muted); }
+.big b { font-size: 46px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+.big b small { font-size: 22px; font-weight: 500; margin-left: 6px; }
+.big.dn b { color: var(--down); } .big.up b { color: var(--up); }
+@media (max-width: 1100px) { .big b { font-size: 36px; } .big b small { font-size: 18px; } }
+@media (max-width: 760px) {
+  .wanrow { grid-template-columns: 1fr; }
+  .bigstats { grid-template-rows: none; grid-template-columns: 1fr 1fr; }
+  .big { min-height: 96px; padding-top: 30px; }
+  .big b { font-size: 30px; } .big b small { font-size: 15px; }
+}

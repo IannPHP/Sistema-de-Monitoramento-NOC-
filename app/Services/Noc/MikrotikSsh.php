@@ -359,6 +359,16 @@ class MikrotikSsh
             $samples['oltport.down_bps'] = $down ? array_sum($down) : null;
             $samples['oltport.up_bps'] = $up ? array_sum($up) : null;
         }
+        // portas da RB acompanhadas no quadro "Equipamentos da rede" (status e tráfego)
+        $ports = [];
+        foreach ($this->cfg['port_list'] ?? [] as [$label, $iface]) {
+            [$prx, $ptx] = $rates($iface);
+            $k = self::metricKey($iface);
+            $samples["port.{$k}.rx_bps"] = $prx;
+            $samples["port.{$k}.tx_bps"] = $ptx;
+            $ports[] = ['label' => $label, 'interface' => $iface, 'key' => $k,
+                'running' => isset($d['ifaces'][$iface]) ? $d['ifaces'][$iface]['running'] : null, 'rx_bps' => $prx, 'tx_bps' => $ptx];
+        }
         $res = $d['res'];
         $samples['rb.cpu'] = $res['cpu'] ?? null;
         $samples['rb.mem_pct'] = ! empty($res['total']) ? 100 * ($res['total'] - $res['free']) / $res['total'] : null;
@@ -392,8 +402,10 @@ class MikrotikSsh
             'wan_interface' => $wanName, 'wan_up' => (bool) $samples['wan.up'],
             'link_rate' => $d['link']['rate'] ?? null, 'link_status' => $d['link']['status'] ?? null,
             'olt_ports' => $oltPorts,
+            // nomes das interfaces físicas (sugestões no cadastro das portas)
+            'interfaces' => array_slice(array_values(array_filter(array_keys($d['ifaces']), fn ($n) => ! str_starts_with($n, '<'))), 0, 80),
         ];
 
-        return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions, 'dt' => $dt, 'ping' => $ping, 'olt_ping' => $oltPing, 'equip' => $equip];
+        return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions, 'dt' => $dt, 'ping' => $ping, 'olt_ping' => $oltPing, 'equip' => $equip, 'ports' => $ports];
     }
 }

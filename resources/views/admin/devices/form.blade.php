@@ -100,14 +100,22 @@
     </div>
   </section>
 
+  @php($rbIfaces = $device->exists ? (\App\Services\Noc\Store::getState($device->key('rb'))[1]['interfaces'] ?? []) : [])
   <section class="fs" data-type="mikrotik">
-    <h2>Equipamentos da rede <span class="hint">Decos, switches, câmeras, rádios: a RB pinga cada um e o painel mostra online/offline</span></h2>
-    <div class="row">
-      <div class="field" style="flex:1 1 100%"><label for="equip_targets">Equipamentos <span class="hint">até {{ \App\Models\Device::EQUIP_MAX }}, opcional</span></label>
-        <textarea id="equip_targets" name="equip_targets" rows="3" placeholder="Ex.: Deco Sala=10.11.12.3, Switch=10.11.12.2">{{ $o('equip_targets') }}</textarea>
-        <small>Nome=IP, separados por vírgula. Use o IP interno: quem pinga é a RB, então funciona mesmo sem acesso de fora. Alarma quando um equipamento não responde em 2 coletas seguidas.</small>
-      </div>
-    </div>
+    <h2>Equipamentos da rede <span class="hint">aparecem no painel no quadro "Equipamentos da rede", com alarme quando caem</span></h2>
+
+    <h3 class="sub-h">Portas da RB <span class="hint">status UP/DOWN e tráfego da porta · até {{ \App\Models\Device::PORT_MAX }}</span></h3>
+    <input type="hidden" name="port_targets" id="port_targets" value="{{ old('port_targets', $o('port_targets')) }}">
+    <div class="pairs" data-pairs="port_targets" data-a="Nome (ex.: DVR)" data-b="Interface na RB (ex.: ether4)" data-list="rbIfaces" data-max="{{ \App\Models\Device::PORT_MAX }}"></div>
+    <datalist id="rbIfaces">@foreach ($rbIfaces as $if)<option value="{{ $if }}">@endforeach</datalist>
+    <button type="button" class="btn sec sm" data-pair-add="port_targets">+ Adicionar porta</button>
+    <small class="pairs-help">Escreva a interface exatamente como na RB.@if ($rbIfaces) Ao clicar no campo aparecem as interfaces que a RB mostrou na última coleta.@endif Alarma assim que a porta fica sem link.</small>
+
+    <h3 class="sub-h">Equipamentos (ping) <span class="hint">a RB pinga cada IP: online/offline e ms · até {{ \App\Models\Device::EQUIP_MAX }}</span></h3>
+    <input type="hidden" name="equip_targets" id="equip_targets" value="{{ old('equip_targets', $o('equip_targets')) }}">
+    <div class="pairs" data-pairs="equip_targets" data-a="Nome (ex.: Deco Sala)" data-b="IP interno (ex.: 10.11.12.3)" data-max="{{ \App\Models\Device::EQUIP_MAX }}"></div>
+    <button type="button" class="btn sec sm" data-pair-add="equip_targets">+ Adicionar equipamento</button>
+    <small class="pairs-help">Use o IP interno: quem pinga é a RB, então funciona mesmo sem acesso de fora. Alarma quando o equipamento não responde em 2 coletas seguidas.</small>
   </section>
 
   <section class="fs" data-type="mikrotik">
@@ -209,6 +217,34 @@
   }
   type.addEventListener("change", sync);
   sync();
+
+  // listas Nome=valor (portas e equipamentos) editadas linha a linha; o campo escondido guarda "Nome=valor, ..."
+  document.querySelectorAll("[data-pairs]").forEach((box) => {
+    const hidden = document.getElementById(box.dataset.pairs), max = Number(box.dataset.max || 30);
+    const save = () => {
+      hidden.value = [...box.querySelectorAll(".pair")].map((r) => {
+        const [a, b] = [...r.querySelectorAll("input")].map((i) => i.value.replace(/[,=]/g, " ").trim());
+        return b ? (a ? `${a}=${b}` : b) : "";
+      }).filter(Boolean).join(", ");
+    };
+    const add = (a = "", b = "") => {
+      if (box.children.length >= max) return;
+      const r = document.createElement("div");
+      r.className = "pair";
+      r.innerHTML = `<input placeholder="${box.dataset.a}" maxlength="30"><input placeholder="${box.dataset.b}" ${box.dataset.list ? `list="${box.dataset.list}"` : ""} maxlength="60"><button type="button" class="btn danger sm" title="Remover">✕</button>`;
+      const [ia, ib] = r.querySelectorAll("input");
+      ia.value = a; ib.value = b;
+      r.addEventListener("input", save);
+      r.querySelector("button").addEventListener("click", () => { r.remove(); save(); });
+      box.appendChild(r);
+      return r;
+    };
+    (hidden.value || "").split(",").map((x) => x.trim()).filter(Boolean).forEach((x) => {
+      const k = x.indexOf("=");
+      k < 0 ? add(x, x) : add(x.slice(0, k).trim(), x.slice(k + 1).trim());
+    });
+    document.querySelector(`[data-pair-add="${box.dataset.pairs}"]`).addEventListener("click", () => add()?.querySelector("input").focus());
+  });
 
   // verificações do host
   const box = document.getElementById("checks"), tpl = document.getElementById("checkTpl").innerHTML;

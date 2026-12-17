@@ -82,6 +82,7 @@ class MikrotikRunner extends Runner
         $samples += $this->ping($r['ping'] ?? [], $cfg, $now);
         $info['olt_ping'] = $this->oltPing($r['olt_ping'] ?? null, $cfg, $samples);
         $samples += $this->equip($r['equip'] ?? [], $now);
+        $this->ports($r['ports'] ?? [], $now);
         $this->usage($r, $now);
         Store::setState($this->key('rb'), $info, $now);
         $this->write($now, $samples);
@@ -235,6 +236,39 @@ class MikrotikRunner extends Runner
         Store::setState($this->key('ping'), $state, $now);
 
         return $samples;
+    }
+
+    /** porta da RB não encontrada (avisa uma vez no registro de eventos) */
+    private array $portMissing = [];
+
+    /**
+     * Portas da RB acompanhadas (ex.: DVR=ether4): UP/DOWN e tráfego no quadro "Equipamentos da rede".
+     * Alarma assim que a porta perde o link e fecha quando volta (igual à porta do link).
+     */
+    private function ports(array $list, int $now): void
+    {
+        $keys = [];
+        foreach ($list as $p) {
+            $keys[] = $p['key'];
+            $name = "Porta {$p['label']} ({$p['interface']})";
+            if ($p['running'] === null) {
+                if (! isset($this->portMissing[$p['key']])) {
+                    Store::addEvent('info', $this->device->name, "{$name}: interface não encontrada na RB (confira o nome)");
+                }
+                $this->portMissing[$p['key']] = true;
+
+                continue;
+            }
+            unset($this->portMissing[$p['key']]);
+            $this->flag("port_{$p['key']}", ! $p['running'], 'rb_porta_caiu', "{$name} CAIU (sem link)", "{$name} voltou", 'porta',
+                ['Porta' => $p['label'], 'Interface' => $p['interface']]);
+        }
+        foreach ($this->flags as $fk => $f) {
+            if ($f['active'] && str_starts_with($fk, 'port_') && ! in_array(substr($fk, 5), $keys, true)) {
+                $this->flag($fk, false, $f['rule'], '', 'Porta removida do monitoramento', 'porta');
+            }
+        }
+        Store::setState($this->key('ports'), $list, $now);
     }
 
     /** coletas seguidas sem resposta, por equipamento da rede */

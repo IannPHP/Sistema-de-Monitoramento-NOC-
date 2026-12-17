@@ -120,7 +120,14 @@ class NocApiController extends Controller
                 'offline' => $v('pppoe.offline')];
             [, $equip] = Store::getState($k('equip'));
             $labels = array_column($rbDev->mikrotikConfig()['equip_list'], 0, 1);
-            $out['equip'] = $stale ? [] : array_values(array_filter($equip ?: [], fn ($e) => isset($labels[$e['target']])));
+            // nome sempre o do cadastro (renomear aparece na hora, sem esperar a coleta)
+            $out['equip'] = $stale ? [] : array_values(array_map(fn ($e) => ['label' => $labels[$e['target']]] + $e,
+                array_filter($equip ?: [], fn ($e) => isset($labels[$e['target']]))));
+            [, $ports] = Store::getState($k('ports'));
+            $plabels = array_column($rbDev->mikrotikConfig()['port_list'], 0, 1);
+            $out['ports'] = $stale ? [] : array_values(array_map(fn ($p) => ['label' => $plabels[$p['interface']]] + $p,
+                array_filter($ports ?: [], fn ($p) => isset($plabels[$p['interface']]))));
+            $out['interfaces'] = $rb['interfaces'] ?? [];
             [, $known] = Store::getState($k('ppp_known'));
             $out['features']['pppoe'] = ! empty($known) || ($out['pppoe']['count'] ?? 0) > 0;
             $out['features']['olt'] = $out['features']['olt'] || $rbDev->opt('olt_interface') || $rbDev->opt('olt_ping_ip');

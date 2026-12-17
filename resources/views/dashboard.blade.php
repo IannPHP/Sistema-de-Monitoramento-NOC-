@@ -84,7 +84,7 @@
     </div>
 
     <div class="panel span-12" id="equippanel" hidden>
-      <h2>Equipamentos da rede <span class="hint" id="equipcount"></span><span class="hint right">ping feito pela RB a cada coleta</span></h2>
+      <h2>Equipamentos da rede <span class="hint" id="equipcount"></span><span class="hint right">portas e ping feitos pela RB a cada coleta</span></h2>
       <div class="equip" id="equip"></div>
     </div>
 

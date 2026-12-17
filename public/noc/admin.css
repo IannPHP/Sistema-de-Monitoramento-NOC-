@@ -132,3 +132,14 @@ table.rules .c, table.rules th.c { text-align: center; }
 .linkbtn { background: none; border: 0; padding: 0; font: inherit; color: #69a8e8; text-decoration: underline; cursor: pointer; }
 .linkbtn:hover { color: #9cc8f5; }
 .field textarea { resize: vertical; font: inherit; line-height: 1.5; }
+
+/* listas Nome=valor (portas e equipamentos da RB) */
+.sub-h { font-size: 14px; margin: 16px 0 8px; font-weight: 600; }
+.sub-h:first-of-type { margin-top: 4px; }
+.pairs { display: grid; gap: 8px; margin-bottom: 8px; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 8px; }
+.pair input { width: 100%; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; }
+.pair input:focus { outline: none; border-color: var(--brand); }
+.pairs-help { display: block; color: var(--muted); font-size: 12px; margin-top: 8px; }
+@media (max-width: 760px) { .pair { grid-template-columns: 1fr auto; } .pair input:first-child { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .pairs { gap: 12px; } .pair { padding-bottom: 12px; border-bottom: 1px dashed var(--line); } }

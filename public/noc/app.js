@@ -270,7 +270,7 @@
     $("client").textContent = o.client;
     $("setup").classList.toggle("show", !o.rb_device && !o.olt_device && !(o.others || []).length);
     renderOthers(o.others);
-    renderEquip(o.equip || []);
+    renderEquip(o.equip || [], o.ports || []);
     const f = o.features || {};
     document.body.classList.toggle("no-olt", f.olt === false);
     document.body.classList.toggle("no-pppoe", f.pppoe === false);
@@ -361,20 +361,29 @@
     $("updated").innerHTML = (stale ? "Atrasado" : "Online") + `<span class="hora"> · ${timeFmt.format(new Date())}</span>`;
   }
 
-  // ---- equipamentos da rede (pingados pela RB): online primeiro os que caíram
-  function renderEquip(list) {
-    $("equippanel").hidden = list.length === 0;
-    if (!list.length) return;
-    const st = (e) => (e.up === false ? 0 : e.up == null ? 1 : 2);
-    const sorted = [...list].sort((a, b) => st(a) - st(b));
-    const off = list.filter((e) => e.up === false).length;
-    $("equipcount").innerHTML = off ? `<span class="offtxt">${off} sem resposta</span> · ${list.length - off} online` : `${list.length} online`;
-    $("equip").innerHTML = sorted.map((e) => {
-      const cls = e.up === false ? "down" : e.up == null ? "unk" : (e.loss > 0 ? "warn" : "ok");
-      const val = e.up === false ? "sem resposta" : e.up == null ? (e.error ? "sem leitura" : "—")
-        : `${e.rtt == null ? "—" : nf1.format(e.rtt) + " ms"}${e.loss > 0 ? ` · perda ${nf0.format(e.loss)}%` : ""}`;
-      return `<div class="eq ${cls}" title="${esc(e.error || "")}"><i></i><b>${esc(e.label)}</b><span class="ip">${esc(e.target)}</span><span class="v">${val}</span></div>`;
-    }).join("");
+  // ---- equipamentos da rede (pingados pela RB) e portas da RB: o que caiu aparece primeiro
+  function renderEquip(list, ports) {
+    $("equippanel").hidden = list.length + ports.length === 0;
+    if (!list.length && !ports.length) return;
+    const cards = [
+      ...ports.map((p) => {
+        const st = p.running === false ? 0 : p.running == null ? 1 : 2;
+        const cls = st === 0 ? "down" : st === 1 ? "unk" : "ok";
+        const val = st === 0 ? "DOWN" : st === 1 ? "não encontrada"
+          : `UP${p.rx_bps != null ? ` · ↓ ${bps(p.tx_bps)} ↑ ${bps(p.rx_bps)}` : ""}`;
+        return { st, html: `<div class="eq port ${cls}" title="Porta da RB"><i></i><b>${esc(p.label)}</b><span class="ip">porta ${esc(p.interface)}</span><span class="v">${val}</span></div>` };
+      }),
+      ...list.map((e) => {
+        const st = e.up === false ? 0 : e.up == null ? 1 : 2;
+        const cls = st === 0 ? "down" : st === 1 ? "unk" : (e.loss > 0 ? "warn" : "ok");
+        const val = st === 0 ? "sem resposta" : st === 1 ? (e.error ? "sem leitura" : "—")
+          : `${e.rtt == null ? "—" : nf1.format(e.rtt) + " ms"}${e.loss > 0 ? ` · perda ${nf0.format(e.loss)}%` : ""}`;
+        return { st, html: `<div class="eq ${cls}" title="${esc(e.error || "")}"><i></i><b>${esc(e.label)}</b><span class="ip">${esc(e.target)}</span><span class="v">${val}</span></div>` };
+      }),
+    ];
+    const off = cards.filter((c) => c.st === 0).length;
+    $("equipcount").innerHTML = off ? `<span class="offtxt">${off} com problema</span> · ${cards.length - off} ok` : `${cards.length} ok`;
+    $("equip").innerHTML = cards.sort((a, b) => a.st - b.st).map((c) => c.html).join("");
   }
 
   // ---- tabela PPPoE (online e offline)

@@ -315,4 +315,52 @@ class PingPppoeTest extends TestCase
 
         $this->artisan('noc:rb', ['nome' => 'X', '--host' => '1.2.3.4', '--equipamentos' => 'Mau=1.2.3.4; reboot'])->assertFailed();
     }
+
+    public function test_porta_da_rb_acompanhada_alarma_quando_cai(): void
+    {
+        $d = Device::create(['name' => 'RB Casa', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22,
+            'options' => ['wan_interface' => 'ether1', 'port_targets' => 'DVR=ether4 | DVR INTELBRAS, Switch=sfp1']]);
+        $raw = fn ($up) => "IF|ether1|1|2|true|*1\nIF|ether4 | DVR INTELBRAS|100|200|".($up ? 'true' : 'false')."|*4\nIF|sfp1|5|5|true|*6\nLINK|link-ok|1Gbps";
+        $fake = new class($d->mikrotikConfig(), [$raw(true), $raw(false)]) extends MikrotikSsh
+        {
+            public function __construct(array $cfg, private array $outs)
+            {
+                parent::__construct($cfg);
+            }
+
+            public function raw(): string
+            {
+                return array_shift($this->outs);
+            }
+        };
+        $p1 = $fake->poll();
+        $this->assertSame(['DVR', 'ether4 | DVR INTELBRAS', true], [$p1['ports'][0]['label'], $p1['ports'][0]['interface'], $p1['ports'][0]['running']]);
+        $this->assertContains('ether4 | DVR INTELBRAS', $p1['info']['interfaces']);
+        $p2 = $fake->poll();
+        $this->assertFalse($p2['ports'][0]['running']);
+
+        $q = [['ports' => $p1['ports']] + $this->coleta(0), ['ports' => $p2['ports']] + $this->coleta(0), ['ports' => $p1['ports']] + $this->coleta(0)];
+        $r = $this->runner($d, $q);
+        $r->tick(time() - 30);
+        $key = 'port_'.MikrotikSsh::metricKey('ether4 | DVR INTELBRAS');
+        $this->assertArrayNotHasKey($key, $this->active($r));
+        $r->tick(time() - 15);
+        $this->assertSame('critico', $this->active($r)[$key]);
+        $r->tick(time());
+        $this->assertArrayNotHasKey($key, $this->active($r));
+
+        // renomear no cadastro aparece no painel na hora
+        $d->options = ['port_targets' => 'Câmeras=ether4 | DVR INTELBRAS, Switch=sfp1'] + $d->options;
+        $d->save();
+        $u = \App\Models\User::factory()->create();
+        $this->actingAs($u)->getJson('/api/overview')->assertJsonPath('ports.0.label', 'Câmeras')->assertJsonPath('ports.0.running', true);
+
+        $admin = \App\Models\User::factory()->create(['role' => 'admin']);
+        $base = ['name' => 'RB Casa', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22, 'active' => 1, 'wan_interface' => 'ether1'];
+        $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['port_targets' => 'X=ether4"; /system reboot'])->assertSessionHasErrors('port_targets');
+        $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['port_targets' => 'DVR=ether4 | DVR INTELBRAS', 'equip_targets' => 'Deco Sala=10.11.12.3'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame([['DVR', 'ether4 | DVR INTELBRAS']], $d->fresh()->mikrotikConfig()['port_list']);
+        $this->actingAs($admin)->get("/admin/equipamentos/{$d->id}/editar")->assertOk()->assertSee('data-pairs="port_targets"', false);
+    }
 }

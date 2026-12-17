@@ -71,6 +71,9 @@ class DeviceTester
         $ssh = new MikrotikSsh($cfg);
         $eq = MikrotikSsh::pingResults($p['ping'], $ssh->equipTargets(), MikrotikSsh::EQUIP_COUNT)
             + MikrotikSsh::pingResults($p['ping'], $cfg['ping_targets'], $ssh->pingCount());
+        foreach ($cfg['port_list'] as [$label, $iface]) {
+            $pingRows[] = ["Porta {$label}", isset($p['ifaces'][$iface]) ? ($p['ifaces'][$iface]['running'] ? "{$iface}: UP" : "{$iface}: DOWN (sem link)") : "{$iface}: NÃO ENCONTRADA na RB"];
+        }
         foreach ($cfg['equip_list'] as [$label, $ip]) {
             $r = $eq[$ip] ?? null;
             $pingRows[] = ["Equipamento {$label} ({$ip})", ! $r || $r['error'] !== null ? 'Falhou: '.($r['error'] ?? 'sem resposta')

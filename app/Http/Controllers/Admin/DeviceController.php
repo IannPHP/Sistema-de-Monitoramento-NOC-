@@ -199,6 +199,22 @@ class DeviceController extends Controller
                     }
                 }
             }],
+            'port_targets' => ['nullable', 'string', 'max:2000', function ($attr, $val, $fail) {
+                $list = Device::labeled((string) $val);
+                if (count($list) > Device::PORT_MAX) {
+                    $fail('Use no máximo '.Device::PORT_MAX.' portas.');
+                }
+                foreach ($list as [$label, $iface]) {
+                    try {
+                        MikrotikSsh::quoteName($iface);
+                    } catch (\RuntimeException) {
+                        $fail("Interface inválida na porta {$label}: {$iface}.");
+                    }
+                    if (! preg_match('/^[\pL\pN ._\-]{1,30}$/u', $label)) {
+                        $fail("Nome inválido na porta {$iface}: use só letras, números e espaço.");
+                    }
+                }
+            }],
             'ping_count' => 'nullable|integer|between:3,20',
             'ping_loss_pct' => 'nullable|numeric|between:1,100',
             'ping_max_ms' => 'nullable|numeric|between:1,5000',
@@ -240,6 +256,7 @@ class DeviceController extends Controller
                 'ppp_ignore' => implode(', ', Device::list((string) ($v['ppp_ignore'] ?? ''))),
                 'ping_targets' => implode(', ', array_map(fn ($x) => $x[0] === $x[1] ? $x[1] : "{$x[0]}={$x[1]}", Device::labeled((string) ($v['ping_targets'] ?? '')))),
                 'equip_targets' => implode(', ', array_map(fn ($x) => $x[0] === $x[1] ? $x[1] : "{$x[0]}={$x[1]}", Device::labeled((string) ($v['equip_targets'] ?? '')))) ?: null,
+                'port_targets' => implode(', ', array_map(fn ($x) => "{$x[0]}={$x[1]}", Device::labeled((string) ($v['port_targets'] ?? '')))) ?: null,
                 'ping_count' => (int) ($v['ping_count'] ?? 10) ?: 10,
                 'ping_loss_pct' => (float) ($v['ping_loss_pct'] ?? 20) ?: 20,
                 'ping_max_ms' => isset($v['ping_max_ms']) ? (float) $v['ping_max_ms'] : null,

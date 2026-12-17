@@ -64,6 +64,12 @@ abstract class Runner
 
     private int $failures = 0;
 
+    /** Coletas seguidas sem resposta antes de alarmar (padrão 2, para não alarmar por uma falha passageira). */
+    protected function failAfter(): int
+    {
+        return 2;
+    }
+
     /** Categoria da falta de resposta (na RB, de fora, ela costuma ser queda do link). */
     protected function failCategory(): string
     {
@@ -73,8 +79,7 @@ abstract class Runner
     public function failed(Throwable $e): void
     {
         $msg = $e->getMessage() ?: get_class($e);
-        // só avisa na 2ª coleta seguida sem resposta, para não alarmar por uma falha passageira
-        if (++$this->failures < 2) {
+        if (++$this->failures < $this->failAfter()) {
             return;
         }
         $r = AlarmRule::resolve($this->failRule());

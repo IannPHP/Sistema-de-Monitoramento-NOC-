@@ -9,6 +9,9 @@ use App\Models\Device;
  */
 class MikrotikRunner extends Runner
 {
+    /** Segundos depois de ligar em que a RB conta como "reiniciou". */
+    public const REBOOT_WINDOW = 600;
+
     private MikrotikSsh $ssh;
 
     private ?array $prevUsers = null;
@@ -45,6 +48,12 @@ class MikrotikRunner extends Runner
         return 'rb_sem_resposta';
     }
 
+    /** A RB já tenta 2 conexões dentro da mesma coleta: alarma na 1ª coleta sem resposta. */
+    protected function failAfter(): int
+    {
+        return 1;
+    }
+
     protected function failCategory(): string
     {
         return 'link';
@@ -72,6 +81,10 @@ class MikrotikRunner extends Runner
 
         $this->flag('wan_down', ! $info['wan_up'], 'link_caiu', "Porta do link ({$cfg['wan_interface']}) CAIU", "Porta do link ({$cfg['wan_interface']}) voltou",
             'link', ['Interface' => $cfg['wan_interface'], 'Contratado' => $cfg['wan_capacity_mbps'].' Mbps']);
+        // reinício: a RB voltou ligada há menos de 10 min (o alarme fecha sozinho depois disso)
+        $up = $info['uptime_s'] ?? null;
+        $this->flag('rb_reboot', $up !== null && $up < self::REBOOT_WINDOW, 'rb_reiniciou', 'RB reiniciou (ligada há '.intdiv((int) $up, 60).' min)',
+            'RB estável de novo (ligada há mais de 10 min)', 'equipamento', ['Ligada há' => intdiv((int) $up, 60).' min', 'Versão' => $info['version'] ?? '']);
         $cap = $cfg['wan_capacity_mbps'] * 1e6;
         $pct = $cap ? 100 * ($samples['wan.rx_bps'] ?? 0) / $cap : 0;
         $lim = config('noc.alerts.wan_usage_pct');

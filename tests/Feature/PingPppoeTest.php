@@ -61,7 +61,12 @@ class PingPppoeTest extends TestCase
 
             public function poll(): array
             {
-                return array_shift($this->queue);
+                $next = array_shift($this->queue);
+                if ($next instanceof \Throwable) {
+                    throw $next;
+                }
+
+                return $next;
             }
         };
         $prop = new \ReflectionProperty(MikrotikRunner::class, 'ssh');
@@ -404,5 +409,25 @@ class PingPppoeTest extends TestCase
         $r->tick(time());
         $u = \App\Models\User::factory()->create();
         $this->actingAs($u)->getJson('/api/overview')->assertJsonPath('equip.0.today_down', 200000)->assertJsonPath('equip.1.range', true);
+    }
+
+    public function test_rb_reiniciada_alarma_e_sem_resposta_alarma_na_primeira_coleta(): void
+    {
+        $d = Device::create(['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22,
+            'options' => ['wan_interface' => 'ether2']]);
+        $ok = fn (int $up) => array_replace_recursive($this->coleta(5), ['info' => ['uptime_s' => $up]]);
+        $q = [$ok(86400), new \RuntimeException('Connection refused'), $ok(40), $ok(700)];
+        $r = $this->runner($d, $q);
+
+        $r->tick(1000);
+        $this->assertSame([], $this->active($r));
+        $r->tick(1015);
+        $this->assertSame('desastre', $this->active($r)['erro']);          // sem resposta já na 1ª coleta
+        $r->tick(1030);
+        $this->assertArrayNotHasKey('erro', $this->active($r));
+        $this->assertSame('critico', $this->active($r)['rb_reboot']);      // voltou ligada há 40 s
+        $r->tick(1045);
+        $this->assertArrayNotHasKey('rb_reboot', $this->active($r));       // passou de 10 min: fecha
+        $this->assertTrue(\DB::table('noc_events')->where('message', 'like', 'RB reiniciou%')->exists());
     }
 }

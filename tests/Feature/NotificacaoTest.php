@@ -48,16 +48,21 @@ class NotificacaoTest extends TestCase
         $this->assertStringContainsString('Queda em massa de PPPoE', $html);
     }
 
-    public function test_falha_de_coleta_so_avisa_na_segunda_vez(): void
+    public function test_falha_de_coleta_do_host_avisa_na_segunda_vez_e_da_rb_na_primeira(): void
     {
         Mail::fake();
         $this->mailOn();
-        Contact::create(['name' => 'Iann', 'email' => 'iann@teste.local', 'events' => ['link']]);
-        $d = Device::create(['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22]);
-        $runner = new \App\Services\Noc\MikrotikRunner($d, new Monitor);
-        $runner->failed(new \RuntimeException('timeout'));
+        Contact::create(['name' => 'Iann', 'email' => 'iann@teste.local', 'events' => ['link', 'equipamento']]);
+        $h = Device::create(['name' => 'Switch', 'type' => 'host', 'host' => '10.0.0.2', 'port' => 0]);
+        $host = new \App\Services\Noc\HostRunner($h, new Monitor);
+        $host->failed(new \RuntimeException('timeout'));
         Mail::assertNothingSent();
-        $runner->failed(new \RuntimeException('timeout'));
+        $host->failed(new \RuntimeException('timeout'));
+        Mail::assertSent(AlarmeMail::class, fn ($m) => $m->category === 'equipamento');
+
+        // a RB já tenta 2 conexões dentro da mesma coleta: avisa na 1ª
+        $d = Device::create(['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22]);
+        (new \App\Services\Noc\MikrotikRunner($d, new Monitor))->failed(new \RuntimeException('timeout'));
         Mail::assertSent(AlarmeMail::class, fn ($m) => $m->category === 'link' && $m->level === 'desastre');
     }
 

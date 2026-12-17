@@ -275,7 +275,7 @@
 
     const w = o.wan || {};
     $("wanif").textContent = w.interface || ""; $("wanif2").textContent = w.interface || "";
-    setStatus($("wanstatus"), w.up, w.up == null ? "Sem dados" : w.up ? "No ar" : "Caído");
+    setStatus($("wanstatus"), w.up, w.up == null ? "Sem dados" : w.up ? "UP" : "DOWN");
     $("wanlink").textContent = [w.link_rate && `Negociado em ${w.link_rate}`, w.capacity_bps && `Contratado ${bps(w.capacity_bps)}`].filter(Boolean).join(" · ") || "—";
     $("rx").innerHTML = bps(w.rx_bps, true);
     $("tx").innerHTML = bps(w.tx_bps, true);

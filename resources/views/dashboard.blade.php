@@ -11,7 +11,7 @@
 <body>
 @include('partials.menu')
 <header>
-  <div class="title"><b>Painel NOC</b><span id="client">{{ config('noc.client_name') }}</span></div>
+  <div class="title"><b>Monitoramento</b><span id="client">{{ config('noc.client_name') }}</span></div>
   <img class="dw" src="/noc/brand/dw-telecom.jpg" alt="DW Telecom">
   <div class="grow"></div>
   <div class="devsel" id="devsel">

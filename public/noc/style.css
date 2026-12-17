@@ -232,3 +232,14 @@ tr.offrow td:nth-child(2) { color: var(--text); }
   .panel h2 .tools { width: 100%; }
   .panel h2 .tools input[type=search] { flex: 1; min-width: 0; }
 }
+.tiles[hidden] { display: none; }
+@media (max-width: 760px) {
+  /* 1ª linha do topo com a altura do botão ☰ (40px): título, logo e "Online" centralizados com ele */
+  body > header .title { min-height: 40px; justify-content: center; }
+  body > header .title b { font-size: 15px; line-height: 1.2; }
+  body > header .dw, body > header .live { align-self: center; }
+  body > header .live { height: 40px; }
+  #wanhint { display: none; }
+  .panel { padding-top: 12px; }
+  .panel h2 { margin-bottom: 8px; }
+}

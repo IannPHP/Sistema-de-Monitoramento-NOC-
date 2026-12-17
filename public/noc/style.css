@@ -47,7 +47,7 @@ header .grow { flex: 1; }
   padding: 6px 12px; border-radius: 8px; }
 .btn-ghost:hover { color: var(--text); border-color: var(--brand); }
 
-main { padding: 18px 22px 40px; display: grid; gap: 14px; max-width: 1680px; margin: 0 auto; }
+main { padding: 18px 22px 40px; display: grid; gap: 14px; }
 .banner { display: none; padding: 10px 14px; border-radius: var(--radius); font-weight: 600;
   background: rgba(235,79,80,.12); border: 1px solid rgba(235,79,80,.5); }
 .banner.show { display: block; }
@@ -394,3 +394,9 @@ body.no-olt #rbpanel { grid-column: span 12; }
 .panel h2 .scl { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 400; color: var(--muted); }
 .panel h2 .scl button { background: transparent; border: 1px solid var(--line, #263040); color: var(--muted); border-radius: 5px; padding: 1px 6px; font: inherit; font-size: 10px; cursor: pointer; }
 .panel h2 .scl button.on { color: var(--text); border-color: var(--brand, #3b70a2); background: rgba(59,112,162,.15); }
+
+/* cartão do link com links extras: todos na mesma lista, sem o status grande do principal */
+#tile-link.multi > div:not(.label) { display: none; }
+#tile-link.multi .tlinks { margin-top: 4px; padding-top: 0; border-top: 0; gap: 6px; font-size: 13px; }
+#tile-link .many, #tile-link.multi .one { display: none; }
+#tile-link.multi .many { display: inline; }

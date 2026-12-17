@@ -480,6 +480,12 @@ class MikrotikRunner extends Runner
                 $rows[] = ['kind' => 'equipamento', 'name' => $e['target'], 'down' => $e['down_bytes'], 'up' => $e['up_bytes'], 'seconds' => $dt];
             }
         }
+        // consumo de cada link extra (kind xlink: fica fora do relatório do link principal)
+        foreach ($r['links'] ?? [] as $l) {
+            if (($l['rx_bytes'] ?? null) !== null) {
+                $rows[] = ['kind' => 'xlink', 'name' => $l['interface'], 'down' => $l['rx_bytes'], 'up' => $l['tx_bytes'], 'seconds' => $dt];
+            }
+        }
         Store::addUsage($this->device->id, Store::localDay($now), $rows);
     }
 

@@ -443,14 +443,14 @@ class MikrotikSsh
         // links extras (backup, LAN, SFP...): entrada = rx da interface, saída = tx
         $links = [];
         foreach ($this->cfg['link_list'] ?? [] as $n => [$label, $iface]) {
-            [$lrx, $ltx] = $rates($iface);
+            [$lrx, $ltx, $lrxb, $ltxb] = $rates($iface);
             $k = self::metricKey($iface);
             $samples["xlink.{$k}.rx_bps"] = $lrx;
             $samples["xlink.{$k}.tx_bps"] = $ltx;
             // <pppoe-login> é a interface dinâmica de um cliente do PPPoE server: some quando a sessão cai
             $running = isset($d['ifaces'][$iface]) ? $d['ifaces'][$iface]['running'] : (self::isPppoeDynamic($iface) ? false : null);
             $links[] = ['label' => $label, 'interface' => $iface, 'key' => $k, 'running' => $running, 'rx_bps' => $lrx, 'tx_bps' => $ltx,
-                'pppoe' => $d['pppc'][$n + 1] ?? null];
+                'rx_bytes' => $lrxb, 'tx_bytes' => $ltxb, 'pppoe' => $d['pppc'][$n + 1] ?? null];
         }
         $res = $d['res'];
         $samples['rb.cpu'] = $res['cpu'] ?? null;

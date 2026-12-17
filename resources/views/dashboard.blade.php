@@ -35,8 +35,8 @@
   <div class="banner info" id="setup">Nenhum equipamento cadastrado ainda. @if (auth()->user()->canManageDevices())<a href="{{ route('admin.devices.create') }}">Cadastre a RB e a OLT na Administração</a>.@else Peça para um administrador cadastrar a RB e a OLT.@endif</div>
 
   <section class="tiles">
-    <div class="tile">
-      <div class="label">Link <span id="wanif">ether1</span></div>
+    <div class="tile" id="tile-link">
+      <div class="label"><span class="one">Link <span id="wanif">ether1</span></span><span class="many">Links</span></div>
       <div><span class="status unk" id="wanstatus">—</span></div>
       <div class="sub" id="wanlink">—</div>
       <ul class="tlinks" id="tl-link" hidden></ul>
@@ -58,6 +58,7 @@
       <div class="label">Consumo hoje</div>
       <div class="value num" id="today">—</div>
       <div class="sub" id="todaysub">↓ — · ↑ —</div>
+      <ul class="tlinks" id="tl-today" hidden></ul>
     </div>
     <div data-need="pppoe" class="tile">
       <div class="label">Clientes PPPoE</div>

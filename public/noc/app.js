@@ -313,15 +313,20 @@
   }
   // cartões do topo: com links extras, o cartão do link lista o status de cada um e os de download/upload mostram cada link pelo nome
   function renderLinkTiles(w, list) {
-    ["tl-link", "tl-dn", "tl-up"].forEach((id) => ($(id).hidden = !list.length));
+    ["tl-link", "tl-dn", "tl-up", "tl-today"].forEach((id) => ($(id).hidden = !list.length));
+    // com links extras, todos os links aparecem no mesmo padrão (sem o UP grande só para o principal)
+    $("tile-link").classList.toggle("multi", list.length > 0);
     if (!list.length) return;
     const dot = (up) => `<i class="${up === false ? "down" : up == null ? "unk" : "ok"}"></i>`;
     const nm = (l) => `${l.icon && window.nocIcon ? nocIcon(l.icon) : ""}${esc(l.label)}`;
-    $("tl-link").innerHTML = list.map((l) => `<li>${dot(l.running)}<span>${nm(l)}</span><b class="${l.running === false ? "bad" : ""}">${l.running === false ? "DOWN" : l.running == null ? "—" : "UP"}</b></li>`).join("");
-    const rows = (k, main) => `<li><span>${esc(w.interface || "Principal")}</span><b>${bps(main)}</b></li>` +
-      list.map((l) => `<li><span>${nm(l)}</span><b>${l.running === false ? "DOWN" : bps(l[k])}</b></li>`).join("");
-    $("tl-dn").innerHTML = rows("rx_bps", w.rx_bps);
-    $("tl-up").innerHTML = rows("tx_bps", w.tx_bps);
+    const main = { label: w.interface || "Principal", running: w.up, rx_bps: w.rx_bps, tx_bps: w.tx_bps,
+      today_rx_bytes: w.today_rx_bytes, today_tx_bytes: w.today_tx_bytes };
+    const all = [main].concat(list);
+    $("tl-link").innerHTML = all.map((l) => `<li>${dot(l.running)}<span>${nm(l)}</span><b class="${l.running === false ? "bad" : ""}">${l.running === false ? "DOWN" : l.running == null ? "—" : "UP"}</b></li>`).join("");
+    const rows = (f) => all.map((l) => `<li><span>${nm(l)}</span>${l.running === false ? `<b class="bad">DOWN</b>` : `<b>${f(l)}</b>`}</li>`).join("");
+    $("tl-dn").innerHTML = rows((l) => bps(l.rx_bps));
+    $("tl-up").innerHTML = rows((l) => bps(l.tx_bps));
+    $("tl-today").innerHTML = rows((l) => l.today_rx_bytes == null ? "—" : bytes((l.today_rx_bytes || 0) + (l.today_tx_bytes || 0)));
   }
   async function loadLinkSeries() {
     await Promise.all(linkKeys.map(async (k) => {

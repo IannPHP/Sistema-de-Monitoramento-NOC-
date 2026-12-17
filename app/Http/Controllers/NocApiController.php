@@ -162,6 +162,16 @@ class NocApiController extends Controller
                 $e['today_up'] = $u ? (int) $u->up : null;
             }
             unset($e);
+            // consumo de hoje de cada link extra
+            $xl = \Illuminate\Support\Facades\DB::table('noc_usage')->where('device_id', $rbDev->id)
+                ->where('day', Store::localDay($now))->where('kind', 'xlink')->get(['name', 'down', 'up'])->keyBy('name');
+            foreach ($out['links'] as &$l) {
+                $u = $xl[$l['interface']] ?? null;
+                $l['today_rx_bytes'] = $u ? (int) $u->down : null;
+                $l['today_tx_bytes'] = $u ? (int) $u->up : null;
+                unset($l['rx_bytes'], $l['tx_bytes']);
+            }
+            unset($l);
             $out['ports'] = $spark($out['ports'], 'port.%s.tx_bps');
             [, $known] = Store::getState($k('ppp_known'));
             $out['features']['pppoe'] = ! empty($known) || ($out['pppoe']['count'] ?? 0) > 0;

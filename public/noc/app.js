@@ -117,13 +117,13 @@
         ? { distr: 3, log: 10, range: (u, min, max) => [Math.pow(10, Math.floor(Math.log10(Math.max(1, min)))), Math.pow(10, Math.ceil(Math.log10(Math.max(10, max * 1.05))))] }
         : { range: (u, min, max) => [opts.yMin ?? 0, max ? max * 1.12 : 1] } },
       axes: [
-        { stroke: C.axis, grid: { stroke: C.grid, width: 1 }, ticks: { show: false }, font: "11px system-ui",
+        { stroke: C.axis, grid: { stroke: C.grid, width: 1 }, ticks: { show: false }, font: "11px system-ui", size: opts.thin ? 26 : 50,
           values: opts.xValues || ((u, v) => {
             const span = u.scales.x.max - u.scales.x.min;
             return v.map((t) => (span > 3 * 86400 ? dayFmt : timeFmt).format(t * 1000));
           }) },
         { stroke: C.axis, grid: { stroke: C.grid, width: 1 }, ticks: { show: false }, font: "11px system-ui",
-          size: 70, values: (u, v) => v.map((x) => fmt(x)),
+          size: 70, space: opts.thin ? 22 : 30, values: (u, v) => v.map((x) => (x == null ? "" : fmt(x))),
           splits: opts.log ? (u, ai, min, max) => { const out = []; for (let p = Math.round(Math.log10(min)); Math.pow(10, p) <= max * 1.001; p++) out.push(Math.pow(10, p)); return out; } : undefined },
       ],
       series: [{}].concat(series.map((s) => ({
@@ -150,6 +150,8 @@
   // Auto: quando um pico é muito maior que o tráfego normal (ex.: speedtest), passa para escala log, para o tráfego
   // de poucos bps/Kbps não virar uma linha reta no zero. Linear e Log ficam fixos (lembra no navegador).
   const traffic = {};
+  // altura dos gráficos de link (compacto, estilo Grafana)
+  const LINK_H = window.innerWidth <= 760 ? 190 : 170;
   function trafficChart(el, series, opts) {
     traffic[el] = { series, opts, data: null, log: false, mode: localStorage.getItem("noc.scale." + el) || "auto" };
     makeChart(el, series, (v) => bps(v), { ...opts, thin: true });
@@ -197,12 +199,30 @@
       return `<tr><td><i style="background:${s.color}"></i>${esc(s.label)}</td><td>${v.length ? bps(Math.min(...v)) : "—"}</td><td>${v.length ? bps(Math.max(...v)) : "—"}</td><td><b>${bps(last)}</b></td></tr>`;
     }).join("");
     const modes = [["auto", "Auto"], ["linear", "Linear"], ["log", "Log"]];
-    tb.innerHTML = `<table><thead><tr><th>Nome</th><th>Mín</th><th>Máx</th><th>Atual</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="scl" title="Auto usa escala log quando um pico esconde o tráfego normal">Escala ${modes.map(([m, n]) => `<button type="button" data-m="${m}" class="${t.mode === m ? "on" : ""}">${n}${m === "auto" && t.mode === "auto" && t.log ? " (log)" : ""}</button>`).join("")}</div>`;
+    const scl = `Escala ${modes.map(([m, n]) => `<button type="button" data-m="${m}" class="${t.mode === m ? "on" : ""}">${n}${m === "auto" && t.mode === "auto" && t.log ? " (log)" : ""}</button>`).join("")}`;
+    tb.innerHTML = `<table><thead><tr><th>Nome</th><th>Mín</th><th>Máx</th><th>Atual</th></tr></thead><tbody>${rows}</tbody></table>`;
+    // botões de escala no título do painel (economiza altura, como no Grafana)
+    const h2 = box.closest(".panel")?.querySelector("h2");
+    let sc = h2?.querySelector(".scl");
+    if (h2 && !sc) {
+      sc = document.createElement("span");
+      sc.className = "scl";
+      sc.title = "Auto usa escala log quando um pico esconde o tráfego normal";
+      sc.addEventListener("click", pick);
+      h2.appendChild(sc);
+    }
+    if (sc) sc.innerHTML = scl; else tb.insertAdjacentHTML("beforeend", `<div class="scl">${scl}</div>`);
+    function pick(e) {
+      const b = e.target.closest("button[data-m]");
+      if (!b) return;
+      t.mode = b.dataset.m;
+      localStorage.setItem("noc.scale." + el, t.mode);
+      if (t.data) setTraffic(el, t.data); else trafficTable(el);
+    }
   }
 
   function initCharts() {
-    trafficChart("c-wan", [{ label: "Download (entrada)", color: C.down }, { label: "Upload (saída)", color: C.up }], { height: 300 });
+    trafficChart("c-wan", [{ label: "Download (entrada)", color: C.down }, { label: "Upload (saída)", color: C.up }], { height: LINK_H });
     makeChart("c-pppoe", [{ label: "Online", color: C.down }], (v) => (v == null ? "—" : nf0.format(v)), { yMin: null });
     trafficChart("c-olt", [{ label: "Download", color: C.down }, { label: "Upload", color: C.up }], {});
     makeChart("c-onu", [{ label: "ONUs online", color: C.down }], (v) => (v == null ? "—" : nf0.format(v)), { yMin: null });
@@ -277,7 +297,7 @@
             <span class="xst" id="xl-st-${l.key}"></span><span class="hint right" id="xl-pp-${l.key}">link extra · entrada e saída da interface</span></h2>
           <div class="chart tall" id="c-xl-${l.key}"></div>
         </div></div>`).join(""));
-      list.forEach((l) => trafficChart("c-xl-" + l.key, [{ label: "Entrada", color: C.down }, { label: "Saída", color: C.up }], { height: 300 }));
+      list.forEach((l) => trafficChart("c-xl-" + l.key, [{ label: "Entrada", color: C.down }, { label: "Saída", color: C.up }], { height: LINK_H }));
       // o layout mudou: os gráficos que já existiam acompanham a nova largura
       Object.entries(charts).forEach(([id, u]) => $(id) && u.setSize({ width: $(id).clientWidth, height: u.height }));
       loadLinkSeries();

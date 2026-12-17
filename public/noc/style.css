@@ -367,3 +367,30 @@ body.no-olt #rbpanel { grid-column: span 12; }
 .tlinks i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: #22c55e; } .tlinks i.down { background: #e45959; } .tlinks i.unk { background: var(--muted); }
 .tlinks .eqico { width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; }
 .tile .tlinks { grid-column: 1 / -1; }
+
+/* links compactos (estilo Grafana): números menores, gráfico baixo, tabela enxuta com a escala ao lado */
+.linkgrid .chart.tall { min-height: 0; }
+.linkgrid .panel { padding: 10px 12px; }
+.linkgrid .panel h2 { font-size: 13px; margin: 0 0 4px; }
+.linkgrid .wanrow, .linkgrid.multi .wanrow, .linkgrid.multi.odd > .wanrow:last-child { grid-template-columns: 150px minmax(0, 1fr); gap: 10px; }
+.linkgrid .bigstats { gap: 10px; }
+.linkgrid .big .bl { top: 8px; left: 10px; font-size: 11px; }
+.linkgrid .big b, .linkgrid.multi .big b, .linkgrid.multi.odd > .wanrow:last-child .big b { font-size: 28px; }
+.linkgrid .big b small, .linkgrid.multi .big b small, .linkgrid.multi.odd > .wanrow:last-child .big b small { font-size: 14px; margin-left: 4px; }
+.linkgrid .lgt { flex-direction: row; align-items: flex-end; gap: 10px; margin-top: 2px; }
+.linkgrid .lgt table { flex: 1; font-size: 11px; }
+.linkgrid .lgt th, .linkgrid .lgt td { padding: 2px 6px; }
+.linkgrid .lgt td:first-child { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.linkgrid .lgt { align-items: flex-start; }
+.linkgrid .lgt .scl { flex-direction: row; gap: 3px; font-size: 10px; padding-top: 2px; }
+.linkgrid .lgt .scl button { padding: 1px 6px; font-size: 10px; }
+@media (max-width: 760px) {
+  .linkgrid .wanrow, .linkgrid.multi .wanrow, .linkgrid.multi.odd > .wanrow:last-child { grid-template-columns: 1fr; }
+  .linkgrid .big { min-height: 72px; padding-top: 22px; }
+  .linkgrid .big b, .linkgrid.multi .big b, .linkgrid.multi.odd > .wanrow:last-child .big b { font-size: 24px; }
+  .linkgrid .lgt { flex-direction: column; align-items: stretch; } .linkgrid .lgt .scl { flex-direction: row; align-self: flex-end; }
+}
+
+.panel h2 .scl { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 400; color: var(--muted); }
+.panel h2 .scl button { background: transparent; border: 1px solid var(--line, #263040); color: var(--muted); border-radius: 5px; padding: 1px 6px; font: inherit; font-size: 10px; cursor: pointer; }
+.panel h2 .scl button.on { color: var(--text); border-color: var(--brand, #3b70a2); background: rgba(59,112,162,.15); }

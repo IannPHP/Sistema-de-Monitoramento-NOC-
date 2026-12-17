@@ -368,11 +368,11 @@ class PingPppoeTest extends TestCase
         $this->assertSame([['DVR', 'ether4 | DVR INTELBRAS']], $d->fresh()->mikrotikConfig()['port_list']);
         $this->actingAs($admin)->get("/admin/equipamentos/{$d->id}/editar")->assertOk()->assertSee('data-pairs="port_targets"', false);
 
-        // nome com "|" (ex.: "Deco Sala | PRINCIPAL") é aceito; aspas e ponto e vírgula não
-        $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['equip_targets' => 'Deco Sala | PRINCIPAL=10.11.12.3'])
+        // nome livre, até emoji (ex.: "📶 Deco Sala | PRINCIPAL"): só aparece no painel, nunca vai para a RB
+        $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['equip_targets' => '📶 Deco "Sala" | PRINCIPAL=10.11.12.3'])
             ->assertSessionHasNoErrors();
-        $this->assertSame([['Deco Sala | PRINCIPAL', '10.11.12.3']], $d->fresh()->mikrotikConfig()['equip_list']);
-        $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['equip_targets' => 'Deco "x";=10.11.12.3'])
+        $this->assertSame([['📶 Deco "Sala" | PRINCIPAL', '10.11.12.3']], $d->fresh()->mikrotikConfig()['equip_list']);
+        $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['equip_targets' => str_repeat('x', 41).'=10.11.12.3'])
             ->assertSessionHasErrors('equip_targets');
     }
 

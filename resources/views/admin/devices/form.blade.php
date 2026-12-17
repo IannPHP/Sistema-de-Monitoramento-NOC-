@@ -231,7 +231,7 @@
       if (box.children.length >= max) return;
       const r = document.createElement("div");
       r.className = "pair";
-      r.innerHTML = `<input placeholder="${box.dataset.a}" maxlength="30"><input placeholder="${box.dataset.b}" ${box.dataset.list ? `list="${box.dataset.list}"` : ""} maxlength="60"><button type="button" class="btn danger sm" title="Remover">✕</button>`;
+      r.innerHTML = `<input placeholder="${box.dataset.a}" maxlength="40"><input placeholder="${box.dataset.b}" ${box.dataset.list ? `list="${box.dataset.list}"` : ""} maxlength="60"><button type="button" class="btn danger sm" title="Remover">✕</button>`;
       const [ia, ib] = r.querySelectorAll("input");
       ia.value = a; ib.value = b;
       r.addEventListener("input", save);

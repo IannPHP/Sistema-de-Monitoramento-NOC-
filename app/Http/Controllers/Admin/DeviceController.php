@@ -161,7 +161,7 @@ class DeviceController extends Controller
             'wan_capacity_mbps' => 'nullable|numeric|min:1|max:400000',
             'olt_interface' => ['nullable', 'string', 'max:200', function ($attr, $val, $fail) {
                 foreach (Device::labeled((string) $val) as [$label, $i]) {
-                    if (! preg_match('/^[A-Za-z0-9._\-]+$/', $i) || ! preg_match('/^[\pL\pN ._\-|\/()+#&]{1,30}$/u', $label)) {
+                    if (! preg_match('/^[A-Za-z0-9._\-]+$/', $i) || ! preg_match('/^[^,=\x00-\x1f\x7f]{1,40}$/u', $label)) {
                         $fail("Porta da OLT inválida: {$i}. Use o nome da interface, com nome opcional (ex.: PON1=ether6, PON2=ether4).");
                     }
                 }
@@ -178,8 +178,8 @@ class DeviceController extends Controller
                     } catch (\RuntimeException) {
                         $fail("Destino de ping inválido: {$t}. Use IP ou endereço (ex.: Google=google.com, 1.1.1.1).");
                     }
-                    if (! preg_match('/^[\pL\pN ._\-|\/()+#&]{1,30}$/u', $label)) {
-                        $fail("Nome inválido no destino {$t}: use letras, números, espaço e . - _ | / ( ) + # &.");
+                    if (! preg_match('/^[^,=\x00-\x1f\x7f]{1,40}$/u', $label)) {
+                        $fail("Nome inválido no destino {$t}: até 40 caracteres, sem vírgula nem sinal de igual.");
                     }
                 }
             }],
@@ -194,8 +194,8 @@ class DeviceController extends Controller
                     } catch (\RuntimeException) {
                         $fail("IP inválido no equipamento {$label}: {$t}. Use Nome=IP ou faixa (ex.: Deco Sala=10.11.12.3, Rede=10.11.12.0/24).");
                     }
-                    if (! preg_match('/^[\pL\pN ._\-|\/()+#&]{1,30}$/u', $label)) {
-                        $fail("Nome inválido no equipamento {$t}: use letras, números, espaço e . - _ | / ( ) + # &.");
+                    if (! preg_match('/^[^,=\x00-\x1f\x7f]{1,40}$/u', $label)) {
+                        $fail("Nome inválido no equipamento {$t}: até 40 caracteres, sem vírgula nem sinal de igual.");
                     }
                 }
             }],
@@ -210,8 +210,8 @@ class DeviceController extends Controller
                     } catch (\RuntimeException) {
                         $fail("Interface inválida na porta {$label}: {$iface}.");
                     }
-                    if (! preg_match('/^[\pL\pN ._\-|\/()+#&]{1,30}$/u', $label)) {
-                        $fail("Nome inválido na porta {$iface}: use letras, números, espaço e . - _ | / ( ) + # &.");
+                    if (! preg_match('/^[^,=\x00-\x1f\x7f]{1,40}$/u', $label)) {
+                        $fail("Nome inválido na porta {$iface}: até 40 caracteres, sem vírgula nem sinal de igual.");
                     }
                 }
             }],

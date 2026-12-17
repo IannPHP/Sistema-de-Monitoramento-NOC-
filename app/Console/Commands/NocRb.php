@@ -43,8 +43,8 @@ class NocRb extends Command
             }
             foreach ($ports as [$label, $iface]) {
                 MikrotikSsh::quoteName($iface);
-                if (! preg_match('/^[\pL\pN ._\-|\/()+#&]{1,30}$/u', $label)) {
-                    throw new \RuntimeException("Nome inválido: {$label} (use letras, números, espaço e . - _ | / ( ) + # &).");
+                if (! preg_match('/^[^,=\x00-\x1f\x7f]{1,40}$/u', $label)) {
+                    throw new \RuntimeException("Nome inválido: {$label} (até 40 caracteres, sem vírgula nem sinal de igual).");
                 }
             }
             if (count($pings) > Device::PING_MAX || count($equip) > Device::EQUIP_MAX) {
@@ -52,8 +52,8 @@ class NocRb extends Command
             }
             foreach (array_merge($pings, $equip) as $n => [$label, $t]) {
                 $n < count($pings) ? MikrotikSsh::safeTarget($t) : MikrotikSsh::safeEquipTarget($t);
-                if (! preg_match('/^[\pL\pN ._\-|\/()+#&]{1,30}$/u', $label)) {
-                    throw new \RuntimeException("Nome inválido: {$label} (use letras, números, espaço e . - _ | / ( ) + # &).");
+                if (! preg_match('/^[^,=\x00-\x1f\x7f]{1,40}$/u', $label)) {
+                    throw new \RuntimeException("Nome inválido: {$label} (até 40 caracteres, sem vírgula nem sinal de igual).");
                 }
             }
         } catch (\RuntimeException $e) {

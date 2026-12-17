@@ -405,13 +405,20 @@
     }
     if (list.length) {
       const rows = list.map((e) => {
-        const st = e.up === false ? 0 : e.up == null ? 1 : 2;
-        const ms = st === 0 ? "sem resp." : e.rtt == null ? "—" : `${e.rtt < 10 ? nf1.format(e.rtt) : nf0.format(e.rtt)}ms`;
-        return eqRow(st, e.label, e.target, spark(e.spark), e.loss > 0 && st === 2 ? `perda ${nf0.format(e.loss)}%` : "", ms, e.error || "");
+        // faixa (10.11.12.0/24): sem ping, só consumo; fica "ok" se a fila existe
+        const st = e.range ? (e.queue ? 2 : 1) : e.up === false ? 0 : e.up == null ? 1 : 2;
+        const ms = e.range ? "faixa" : st === 0 ? "sem resp." : e.rtt == null ? "—" : `${e.rtt < 10 ? nf1.format(e.rtt) : nf0.format(e.rtt)}ms`;
+        const today = e.today_down != null ? ` · hoje ${bytes(e.today_down + (e.today_up || 0))}` : "";
+        const val = e.down_bps != null ? `↓ ${bps(e.down_bps)}` : e.loss > 0 && st === 2 ? `perda ${nf0.format(e.loss)}%` : "";
+        const tip = e.down_bps != null ? `Agora: ↓ ${bps(e.down_bps)} ↑ ${bps(e.up_bps)}${today ? ` · consumo hoje ↓ ${bytes(e.today_down)} ↑ ${bytes(e.today_up)}` : ""}`
+          : e.range && !e.queue ? "Crie a fila simples desta faixa na RB para ver o consumo" : e.error || "";
+        return eqRow(st, e.label, e.target + today, spark(e.spark), val, ms, tip);
       });
       const rtts = list.filter((e) => e.up && e.rtt != null).map((e) => e.rtt);
-      cards.push(eqCard("Equipamentos", `${list.length} ${list.length === 1 ? "equipamento" : "equipamentos"}`, "ping feito pela RB",
-        rtts.length ? `média ${nf1.format(rtts.reduce((a, b) => a + b, 0) / rtts.length)} ms` : "", rows));
+      const withQ = list.filter((e) => e.down_bps != null && !e.range);
+      const tot = withQ.length ? ` · <span class="dn">↓${bps(withQ.reduce((a, e) => a + e.down_bps, 0))}</span>` : "";
+      cards.push(eqCard("Equipamentos", `${list.length} ${list.length === 1 ? "equipamento" : "equipamentos"}`, withQ.length ? "ping e consumo pela RB" : "ping feito pela RB",
+        (rtts.length ? `média ${nf1.format(rtts.reduce((a, b) => a + b, 0) / rtts.length)} ms` : "") + tot, rows));
     }
     const off = ports.filter((p) => p.running === false).length + list.filter((e) => e.up === false).length;
     const total = ports.length + list.length;

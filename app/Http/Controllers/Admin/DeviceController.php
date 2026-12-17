@@ -190,9 +190,9 @@ class DeviceController extends Controller
                 }
                 foreach ($list as [$label, $t]) {
                     try {
-                        MikrotikSsh::safeTarget($t);
+                        MikrotikSsh::safeEquipTarget($t);
                     } catch (\RuntimeException) {
-                        $fail("IP inválido no equipamento {$label}: {$t}. Use Nome=IP (ex.: Deco Sala=10.11.12.3).");
+                        $fail("IP inválido no equipamento {$label}: {$t}. Use Nome=IP ou faixa (ex.: Deco Sala=10.11.12.3, Rede=10.11.12.0/24).");
                     }
                     if (! preg_match('/^[\pL\pN ._\-]{1,30}$/u', $label)) {
                         $fail("Nome inválido no equipamento {$t}: use só letras, números e espaço.");

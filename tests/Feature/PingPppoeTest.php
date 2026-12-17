@@ -363,4 +363,46 @@ class PingPppoeTest extends TestCase
         $this->assertSame([['DVR', 'ether4 | DVR INTELBRAS']], $d->fresh()->mikrotikConfig()['port_list']);
         $this->actingAs($admin)->get("/admin/equipamentos/{$d->id}/editar")->assertOk()->assertSee('data-pairs="port_targets"', false);
     }
+
+    public function test_consumo_por_ip_pela_fila_simples(): void
+    {
+        $d = Device::create(['name' => 'RB Casa', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22,
+            'options' => ['wan_interface' => 'ether1', 'equip_targets' => 'Deco Sala=10.11.12.3, Rede=10.11.12.0/24']]);
+        $ssh = new MikrotikSsh($d->mikrotikConfig());
+        $this->assertStringContainsString('/queue simple find', $ssh->script());
+        $this->assertSame(['10.11.12.3'], $ssh->equipTargets());   // faixa não é pingada
+        $raw = fn ($up, $down) => "IF|ether1|1|2|true|*1\nPING|10.11.12.3|1ms|\nPING|10.11.12.3|1ms|\n"
+            ."Q|10.11.12.3/32|{$up}/{$down}|false\nQ|10.11.12.0/24|5/5|false\nQ|10.99.0.0/16|1/1|true\nLINK|link-ok|1Gbps";
+        $fake = new class($d->mikrotikConfig(), [$raw(1000, 5000), $raw(2000, 205000)]) extends MikrotikSsh
+        {
+            public function __construct(array $cfg, private array $outs)
+            {
+                parent::__construct($cfg);
+            }
+
+            public function raw(): string
+            {
+                return array_shift($this->outs);
+            }
+        };
+        $fake->poll();
+        usleep(200000);
+        $p = $fake->poll();
+        $eq = array_column($p['equip'], null, 'label');
+        $this->assertSame(200000, $eq['Deco Sala']['down_bytes']);
+        $this->assertSame(1000, $eq['Deco Sala']['up_bytes']);
+        $this->assertGreaterThan(0, $eq['Deco Sala']['down_bps']);
+        $this->assertTrue($eq['Rede']['range']);
+        $this->assertTrue($eq['Rede']['queue']);
+        $this->assertNull($eq['Rede']['error']);
+
+        // a coleta soma o consumo do dia e o painel mostra
+        $p['dt'] = 15;
+        $q = [$p + $this->coleta(0)];
+        $q[0]['equip'] = $p['equip'];
+        $r = $this->runner($d, $q);
+        $r->tick(time());
+        $u = \App\Models\User::factory()->create();
+        $this->actingAs($u)->getJson('/api/overview')->assertJsonPath('equip.0.today_down', 200000)->assertJsonPath('equip.1.range', true);
+    }
 }

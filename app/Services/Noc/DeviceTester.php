@@ -75,9 +75,15 @@ class DeviceTester
             $pingRows[] = ["Porta {$label}", isset($p['ifaces'][$iface]) ? ($p['ifaces'][$iface]['running'] ? "{$iface}: UP" : "{$iface}: DOWN (sem link)") : "{$iface}: NÃO ENCONTRADA na RB"];
         }
         foreach ($cfg['equip_list'] as [$label, $ip]) {
+            $fila = isset($p['queues'][$ip]) ? ' · fila de consumo OK' : ' · sem fila de consumo';
+            if (str_contains($ip, '/')) {
+                $pingRows[] = ["Faixa {$label} ({$ip})", isset($p['queues'][$ip]) ? 'fila de consumo OK' : 'FILA NÃO ENCONTRADA (crie a fila simples na RB)'];
+
+                continue;
+            }
             $r = $eq[$ip] ?? null;
             $pingRows[] = ["Equipamento {$label} ({$ip})", ! $r || $r['error'] !== null ? 'Falhou: '.($r['error'] ?? 'sem resposta')
-                : ($r['received'] ? 'respondeu'.($r['rtt'] !== null ? ' · '.number_format($r['rtt'], 1, ',', '').' ms' : '') : 'NÃO RESPONDEU')];
+                : ($r['received'] ? 'respondeu'.($r['rtt'] !== null ? ' · '.number_format($r['rtt'], 1, ',', '').' ms' : '') : 'NÃO RESPONDEU')).$fila];
         }
         foreach ($cfg['olt_ports'] as [$label, $iface]) {
             $pingRows[] = ["Porta da OLT {$label}", isset($p['ifaces'][$iface]) ? ($p['ifaces'][$iface]['running'] ? "{$iface}: no ar" : "{$iface}: SEM LINK") : "{$iface}: NÃO ENCONTRADA"];

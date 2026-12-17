@@ -288,6 +288,10 @@ class MikrotikRunner extends Runner
             $k = self::pingKey($e['target']);
             $name = "{$e['label']} ({$e['target']})";
             $state[] = ['key' => $k, 'up' => $e['error'] === null && $e['loss'] !== null ? $e['loss'] < 100 : null] + $e;
+            if (($e['down_bps'] ?? null) !== null) {
+                $samples["equip.{$k}.down_bps"] = $e['down_bps'];
+                $samples["equip.{$k}.up_bps"] = $e['up_bps'];
+            }
             if ($e['error'] !== null || $e['loss'] === null) {
                 continue;
             }
@@ -388,6 +392,12 @@ class MikrotikRunner extends Runner
         foreach ($r['sessions'] as $s) {
             $rows[] = ['kind' => 'cliente', 'name' => $s['user'], 'down' => $s['down_bytes'] ?? 0, 'up' => $s['up_bytes'] ?? 0,
                 'seconds' => $s['down_bytes'] !== null ? $dt : 0];
+        }
+        // consumo de cada equipamento da rede (fila simples do IP na RB)
+        foreach ($r['equip'] ?? [] as $e) {
+            if (($e['down_bytes'] ?? null) !== null) {
+                $rows[] = ['kind' => 'equipamento', 'name' => $e['target'], 'down' => $e['down_bytes'], 'up' => $e['up_bytes'], 'seconds' => $dt];
+            }
         }
         Store::addUsage($this->device->id, Store::localDay($now), $rows);
     }

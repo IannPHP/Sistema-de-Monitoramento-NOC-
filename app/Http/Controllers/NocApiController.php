@@ -141,6 +141,15 @@ class NocApiController extends Controller
                 return $list;
             };
             $out['equip'] = $spark($out['equip'], 'equip.%s.rtt');
+            // consumo de hoje por equipamento (fila simples do IP na RB)
+            $today = \Illuminate\Support\Facades\DB::table('noc_usage')->where('device_id', $rbDev->id)
+                ->where('day', Store::localDay($now))->where('kind', 'equipamento')->get(['name', 'down', 'up'])->keyBy('name');
+            foreach ($out['equip'] as &$e) {
+                $u = $today[$e['target']] ?? null;
+                $e['today_down'] = $u ? (int) $u->down : null;
+                $e['today_up'] = $u ? (int) $u->up : null;
+            }
+            unset($e);
             $out['ports'] = $spark($out['ports'], 'port.%s.tx_bps');
             [, $known] = Store::getState($k('ppp_known'));
             $out['features']['pppoe'] = ! empty($known) || ($out['pppoe']['count'] ?? 0) > 0;

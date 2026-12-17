@@ -50,8 +50,8 @@ class NocRb extends Command
             if (count($pings) > Device::PING_MAX || count($equip) > Device::EQUIP_MAX) {
                 throw new \RuntimeException('No máximo '.Device::PING_MAX.' sites e '.Device::EQUIP_MAX.' equipamentos.');
             }
-            foreach (array_merge($pings, $equip) as [$label, $t]) {
-                MikrotikSsh::safeTarget($t);
+            foreach (array_merge($pings, $equip) as $n => [$label, $t]) {
+                $n < count($pings) ? MikrotikSsh::safeTarget($t) : MikrotikSsh::safeEquipTarget($t);
                 if (! preg_match('/^[\pL\pN ._\-]{1,30}$/u', $label)) {
                     throw new \RuntimeException("Nome inválido: {$label} (use só letras, números e espaço).");
                 }

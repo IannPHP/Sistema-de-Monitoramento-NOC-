@@ -29,6 +29,9 @@ class MikrotikSsh
 
     private ?float $prevTs = null;
 
+    /** bytes das filas simples na coleta anterior: alvo => [up, down] */
+    private array $prevQ = [];
+
     public function __construct(private array $cfg) {}
 
     public function script(): string
@@ -41,6 +44,8 @@ class MikrotikSsh
             ':foreach i in=[/interface find] do={:put ("IF|".[/interface get $i name]."|".[/interface get $i rx-byte]."|".[/interface get $i tx-byte]."|".[/interface get $i running]."|".$i)}',
             ':foreach i in=[/ppp active find] do={:put ("PPP|".[/ppp active get $i name]."|".[/ppp active get $i address]."|".[/ppp active get $i caller-id]."|".[/ppp active get $i uptime]."|".[/ppp active get $i service])}',
             ...$this->pingLines(),
+            // filas simples (só leitura): consumo por IP dos equipamentos da rede
+            ...(! empty($this->cfg['equip_list']) ? [':foreach q in=[/queue simple find] do={:put ("Q|".[/queue simple get $q target]."|".[/queue simple get $q bytes]."|".[/queue simple get $q disabled])}'] : []),
             ':do {:local m [/interface ethernet monitor '.$wan.' once as-value]; :put ("LINK|".($m->"status")."|".($m->"rate"))} on-error={:put "LINK||"}',
         ]);
     }
@@ -68,7 +73,10 @@ class MikrotikSsh
     /** IPs dos equipamentos da rede (os que já estão nos destinos de ping não repetem). */
     public function equipTargets(): array
     {
-        return array_values(array_diff(array_unique(array_column($this->cfg['equip_list'] ?? [], 1)), $this->pingAll()));
+        // faixa (10.11.12.0/24) não é pingada: só mostra o consumo da fila
+        $ips = array_filter(array_column($this->cfg['equip_list'] ?? [], 1), fn ($t) => ! str_contains($t, '/'));
+
+        return array_values(array_diff(array_unique($ips), $this->pingAll()));
     }
 
     private function pingLine(string $t, int $n): string
@@ -101,6 +109,17 @@ class MikrotikSsh
     public static function metricKey(string $name): string
     {
         return preg_replace('/[^A-Za-z0-9]/', '_', $name);
+    }
+
+    /** Equipamento da rede: IP/nome (pingado) ou faixa IPv4 em CIDR (só consumo, ex.: 10.11.12.0/24). */
+    public static function safeEquipTarget(string $t): string
+    {
+        $t = trim($t);
+        if (preg_match('#^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$#', $t)) {
+            return $t;
+        }
+
+        return self::safeTarget($t);
     }
 
     /** IPv4 ou nome de host simples (nada que vire comando no RouterOS). */
@@ -241,6 +260,7 @@ class MikrotikSsh
         $ppp = [];
         $link = [];
         $ping = [];
+        $queues = [];
         foreach (preg_split('/\r?\n/', $raw) as $line) {
             $p = explode('|', trim($line));
             switch ($p[0]) {
@@ -282,13 +302,25 @@ class MikrotikSsh
                         $ping[$t] = ['times' => null, 'sent' => 0, 'received' => 0, 'error' => true];
                     }
                     break;
+                case 'Q':
+                    // Q|alvo(s)|up/down|disabled ; o alvo pode ter vários IPs separados por vírgula
+                    if (count($p) >= 4 && ($p[3] ?? '') !== 'true' && preg_match('#^(\d+)/(\d+)$#', $p[2], $b)) {
+                        foreach (explode(',', $p[1]) as $t) {
+                            $t = trim($t);
+                            $queues[$t] ??= ['up' => (int) $b[1], 'down' => (int) $b[2]];
+                            if (str_ends_with($t, '/32')) {
+                                $queues[substr($t, 0, -3)] ??= $queues[$t];
+                            }
+                        }
+                    }
+                    break;
                 case 'LINK':
                     $link = ['status' => $p[1] ?? null, 'rate' => $p[2] ?? null];
                     break;
             }
         }
 
-        return compact('res', 'ident', 'ifaces', 'ppp', 'link', 'ping');
+        return compact('res', 'ident', 'ifaces', 'ppp', 'link', 'ping', 'queues');
     }
 
     public static function uptime(?string $s): ?int
@@ -393,8 +425,24 @@ class MikrotikSsh
         $all += self::pingResults($d['ping'], $this->equipTargets(), self::EQUIP_COUNT);
         $equip = [];
         foreach ($this->cfg['equip_list'] ?? [] as [$label, $ip]) {
-            $equip[] = ['label' => $label, 'target' => $ip] + ($all[$ip] ?? ['sent' => 0, 'received' => 0, 'loss' => null, 'rtt' => null, 'error' => 'sem resposta do ping']);
+            $range = str_contains($ip, '/');
+            $e = ['label' => $label, 'target' => $ip, 'range' => $range] + ($range
+                ? ['sent' => 0, 'received' => 0, 'loss' => null, 'rtt' => null, 'error' => null]
+                : ($all[$ip] ?? ['sent' => 0, 'received' => 0, 'loss' => null, 'rtt' => null, 'error' => 'sem resposta do ping']));
+            // consumo pela fila simples do IP (visto do equipamento: "down" da fila = download dele)
+            $q = $d['queues'][$ip] ?? null;
+            $o = $this->prevQ[$ip] ?? null;
+            $e['queue'] = $q !== null;
+            $e['down_bps'] = $e['up_bps'] = $e['down_bytes'] = $e['up_bytes'] = null;
+            if ($q && $o && $dt > 0 && $q['down'] >= $o['down'] && $q['up'] >= $o['up']) {
+                $e['down_bytes'] = $q['down'] - $o['down'];
+                $e['up_bytes'] = $q['up'] - $o['up'];
+                $e['down_bps'] = $e['down_bytes'] * 8 / $dt;
+                $e['up_bps'] = $e['up_bytes'] * 8 / $dt;
+            }
+            $equip[] = $e;
         }
+        $this->prevQ = $d['queues'];
 
         $info = [
             'identity' => $d['ident'], 'board' => $res['board'] ?? null, 'version' => $res['version'] ?? null,

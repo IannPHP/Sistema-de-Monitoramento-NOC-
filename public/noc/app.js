@@ -270,6 +270,7 @@
     $("client").textContent = o.client;
     $("setup").classList.toggle("show", !o.rb_device && !o.olt_device && !(o.others || []).length);
     renderOthers(o.others);
+    renderEquip(o.equip || []);
     const f = o.features || {};
     document.body.classList.toggle("no-olt", f.olt === false);
     document.body.classList.toggle("no-pppoe", f.pppoe === false);
@@ -358,6 +359,22 @@
     const stale = o.age != null && o.age > o.poll_seconds * 4;
     $("dot").classList.toggle("stale", stale);
     $("updated").innerHTML = (stale ? "Atrasado" : "Online") + `<span class="hora"> · ${timeFmt.format(new Date())}</span>`;
+  }
+
+  // ---- equipamentos da rede (pingados pela RB): online primeiro os que caíram
+  function renderEquip(list) {
+    $("equippanel").hidden = list.length === 0;
+    if (!list.length) return;
+    const st = (e) => (e.up === false ? 0 : e.up == null ? 1 : 2);
+    const sorted = [...list].sort((a, b) => st(a) - st(b));
+    const off = list.filter((e) => e.up === false).length;
+    $("equipcount").innerHTML = off ? `<span class="offtxt">${off} sem resposta</span> · ${list.length - off} online` : `${list.length} online`;
+    $("equip").innerHTML = sorted.map((e) => {
+      const cls = e.up === false ? "down" : e.up == null ? "unk" : (e.loss > 0 ? "warn" : "ok");
+      const val = e.up === false ? "sem resposta" : e.up == null ? (e.error ? "sem leitura" : "—")
+        : `${e.rtt == null ? "—" : nf1.format(e.rtt) + " ms"}${e.loss > 0 ? ` · perda ${nf0.format(e.loss)}%` : ""}`;
+      return `<div class="eq ${cls}" title="${esc(e.error || "")}"><i></i><b>${esc(e.label)}</b><span class="ip">${esc(e.target)}</span><span class="v">${val}</span></div>`;
+    }).join("");
   }
 
   // ---- tabela PPPoE (online e offline)

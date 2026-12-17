@@ -68,6 +68,14 @@ class DeviceTester
             $pingRows[] = ["Ping da RB para {$t}", $r['error'] !== null ? 'Falhou: '.$r['error']
                 : "{$r['received']} de {$r['sent']} responderam · perda {$r['loss']}%".($r['rtt'] !== null ? ' · média '.number_format($r['rtt'], 1, ',', '').' ms' : '')];
         }
+        $ssh = new MikrotikSsh($cfg);
+        $eq = MikrotikSsh::pingResults($p['ping'], $ssh->equipTargets(), MikrotikSsh::EQUIP_COUNT)
+            + MikrotikSsh::pingResults($p['ping'], $cfg['ping_targets'], $ssh->pingCount());
+        foreach ($cfg['equip_list'] as [$label, $ip]) {
+            $r = $eq[$ip] ?? null;
+            $pingRows[] = ["Equipamento {$label} ({$ip})", ! $r || $r['error'] !== null ? 'Falhou: '.($r['error'] ?? 'sem resposta')
+                : ($r['received'] ? 'respondeu'.($r['rtt'] !== null ? ' · '.number_format($r['rtt'], 1, ',', '').' ms' : '') : 'NÃO RESPONDEU')];
+        }
         foreach ($cfg['olt_ports'] as [$label, $iface]) {
             $pingRows[] = ["Porta da OLT {$label}", isset($p['ifaces'][$iface]) ? ($p['ifaces'][$iface]['running'] ? "{$iface}: no ar" : "{$iface}: SEM LINK") : "{$iface}: NÃO ENCONTRADA"];
         }

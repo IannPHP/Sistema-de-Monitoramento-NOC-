@@ -33,9 +33,9 @@ td.err { white-space: normal; color: #ff9c9d; font-size: 12px; max-width: 320px;
 .fs .hint { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 6px; }
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; }
 .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
-.field input, .field select { width: 100%; background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+.field input, .field select, .field textarea { width: 100%; background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
   border-radius: 8px; padding: 9px 11px; font: inherit; font-size: 15px; }
-.field input:focus, .field select:focus { outline: none; border-color: var(--brand); }
+.field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--brand); }
 .field small { display: block; color: var(--muted); font-size: 12px; margin-top: 5px; }
 .check { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .check input { width: 18px; height: 18px; accent-color: var(--brand); }
@@ -131,3 +131,4 @@ table.rules .c, table.rules th.c { text-align: center; }
 }
 .linkbtn { background: none; border: 0; padding: 0; font: inherit; color: #69a8e8; text-decoration: underline; cursor: pointer; }
 .linkbtn:hover { color: #9cc8f5; }
+.field textarea { resize: vertical; font: inherit; line-height: 1.5; }

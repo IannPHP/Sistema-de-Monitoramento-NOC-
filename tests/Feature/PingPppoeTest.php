@@ -239,4 +239,70 @@ class PingPppoeTest extends TestCase
         $this->assertArrayNotHasKey('ppp_cli3', $this->active($r));
         $this->assertTrue(\DB::table('noc_events')->where('message', 'Cliente PPPoE cli3 voltou')->exists());
     }
+
+    public function test_rb_pinga_os_equipamentos_da_rede_e_alarma_quem_cai(): void
+    {
+        $d = Device::create(['name' => 'RB Casa', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22,
+            'options' => ['wan_interface' => 'ether1 | LINK WEB', 'ping_targets' => 'Google=8.8.8.8',
+                'equip_targets' => 'Deco Sala=10.11.12.3, Huawei=10.11.12.6, Google=8.8.8.8']]);
+        $ssh = new MikrotikSsh($d->mikrotikConfig());
+        $this->assertSame(['10.11.12.3', '10.11.12.6'], $ssh->equipTargets());   // 8.8.8.8 já é pingado como site
+        $this->assertStringContainsString('/ping 10.11.12.3 count=2 ', $ssh->script());
+
+        // parse: equipamentos vêm na coleta, com nome
+        $raw = "IF|ether1 | LINK WEB|1|2|true|*1\nPING|10.11.12.3|1ms200us|\nPING|10.11.12.3|1ms|\nPING|10.11.12.6||timeout\nPING|10.11.12.6||timeout\nLINK|link-ok|1Gbps";
+        $fake = new class($d->mikrotikConfig(), $raw) extends MikrotikSsh
+        {
+            public function __construct(array $cfg, private string $out)
+            {
+                parent::__construct($cfg);
+            }
+
+            public function raw(): string
+            {
+                return $this->out;
+            }
+        };
+        $eq = array_column($fake->poll()['equip'], null, 'label');
+        $this->assertSame(0.0, $eq['Deco Sala']['loss']);
+        $this->assertSame(100.0, $eq['Huawei']['loss']);
+
+        $e = fn ($deco) => ['equip' => [
+            ['label' => 'Deco Sala', 'target' => '10.11.12.3', 'sent' => 2, 'received' => $deco ? 2 : 0, 'loss' => $deco ? 0.0 : 100.0, 'rtt' => $deco ? 1.1 : null, 'error' => null],
+            ['label' => 'Huawei', 'target' => '10.11.12.6', 'sent' => 2, 'received' => 2, 'loss' => 0.0, 'rtt' => 2.0, 'error' => null],
+        ]] + $this->coleta(0);
+        $q = [$e(true), $e(false), $e(false), $e(true)];
+        $r = $this->runner($d, $q);
+        $r->tick(1000);
+        $r->tick(1015);
+        $this->assertArrayNotHasKey('equip_10_11_12_3', $this->active($r));
+        $r->tick(1030);
+        $this->assertSame('critico', $this->active($r)['equip_10_11_12_3']);
+        $state = Store::getState($d->key('equip'))[1];
+        $this->assertFalse($state[0]['up']);
+        $r->tick(1045);
+        $this->assertArrayNotHasKey('equip_10_11_12_3', $this->active($r));
+
+        $q[] = $e(true);
+        $r->tick(time());
+        $u = \App\Models\User::factory()->create();
+        $this->actingAs($u)->getJson('/api/overview')->assertJsonPath('equip.0.label', 'Deco Sala')->assertJsonPath('equip.0.up', true);
+    }
+
+    public function test_comando_cadastra_rb_com_equipamentos(): void
+    {
+        $this->artisan('noc:rb', ['nome' => 'RB Melazzi', '--host' => '203.0.113.10', '--porta' => 40123, '--wan' => 'ether1 | LINK WEB',
+            '--pings' => 'Google=google.com, Internet=8.8.8.8', '--equipamentos' => 'Deco Sala=10.11.12.3, TP-Link Garagem=10.11.12.7'])
+            ->expectsQuestion('Senha do SSH da RB', 'segredo-123')
+            ->assertSuccessful();
+        $d = Device::where('name', 'RB Melazzi')->firstOrFail();
+        $cfg = $d->mikrotikConfig();
+        $this->assertSame(40123, $d->port);
+        $this->assertSame('segredo-123', $d->password);
+        $this->assertSame('ether1 | LINK WEB', $cfg['wan_interface']);
+        $this->assertSame(['google.com', '8.8.8.8'], $cfg['ping_targets']);
+        $this->assertSame([['Deco Sala', '10.11.12.3'], ['TP-Link Garagem', '10.11.12.7']], $cfg['equip_list']);
+
+        $this->artisan('noc:rb', ['nome' => 'X', '--host' => '1.2.3.4', '--equipamentos' => 'Mau=1.2.3.4; reboot'])->assertFailed();
+    }
 }

@@ -128,7 +128,7 @@ class AlarmesTest extends TestCase
             $this->actingAs($u)->get($url)->assertOk()->assertSee('sidemenu', false)->assertSee('Alarmes')->assertSee('sm-badge crit', false);
         }
         $v = User::factory()->create(['role' => 'visualizador']);
-        $this->actingAs($v)->get('/')->assertOk()->assertSee('sidemenu', false)->assertDontSee('Equipamentos');
+        $this->actingAs($v)->get('/')->assertOk()->assertSee('sidemenu', false)->assertDontSee('/admin/equipamentos', false);
     }
 
     public function test_sino_do_painel_conta_alarmes_sem_reconhecimento(): void

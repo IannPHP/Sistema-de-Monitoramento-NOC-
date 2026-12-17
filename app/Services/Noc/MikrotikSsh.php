@@ -52,15 +52,31 @@ class MikrotikSsh
      */
     private function pingLines(): array
     {
-        $n = $this->pingCount();
         $out = [];
-        foreach ($this->pingAll() as $t) {
-            $t = self::safeTarget($t);
-            $out[] = ':do {:foreach p in=[/ping '.$t.' count='.$n.' interval=150ms as-value] do={:put ("PING|'.$t.'|".($p->"time")."|".($p->"status"))}}'
-                .' on-error={:do {:local r [/ping '.$t.' count='.$n.' interval=150ms]; :put ("PINGN|'.$t.'|'.$n.'|".$r)} on-error={:put "PINGE|'.$t.'"}}';
+        foreach ([[$this->pingAll(), $this->pingCount()], [$this->equipTargets(), self::EQUIP_COUNT]] as [$targets, $n]) {
+            foreach ($targets as $t) {
+                $out[] = $this->pingLine($t, $n);
+            }
         }
 
         return $out;
+    }
+
+    /** Pings por coleta para cada equipamento da rede (rede local responde rápido). */
+    public const EQUIP_COUNT = 2;
+
+    /** IPs dos equipamentos da rede (os que já estão nos destinos de ping não repetem). */
+    public function equipTargets(): array
+    {
+        return array_values(array_diff(array_unique(array_column($this->cfg['equip_list'] ?? [], 1)), $this->pingAll()));
+    }
+
+    private function pingLine(string $t, int $n): string
+    {
+        $t = self::safeTarget($t);
+
+        return ':do {:foreach p in=[/ping '.$t.' count='.$n.' interval=150ms as-value] do={:put ("PING|'.$t.'|".($p->"time")."|".($p->"status"))}}'
+            .' on-error={:do {:local r [/ping '.$t.' count='.$n.' interval=150ms]; :put ("PINGN|'.$t.'|'.$n.'|".$r)} on-error={:put "PINGE|'.$t.'"}}';
     }
 
     /** Destinos do ping + o IP de gerência da OLT (a RB alcança a OLT; o servidor do painel não). */
@@ -170,7 +186,8 @@ class MikrotikSsh
         if (! $ssh->login($this->cfg['user'], $cred)) {
             throw new RuntimeException('Login SSH na RB recusado (usuário ou senha)');
         }
-        $ssh->setTimeout(30);
+        // equipamento desligado faz o ping esperar: mais tempo quando há muitos equipamentos
+        $ssh->setTimeout(30 + 2 * count($this->equipTargets()));
         $this->ssh = $ssh;
     }
 
@@ -363,6 +380,11 @@ class MikrotikSsh
         $all = self::pingResults($d['ping'], $this->pingAll(), $this->pingCount());
         $ping = array_intersect_key($all, array_flip($this->cfg['ping_targets'] ?? []));
         $oltPing = ! empty($this->cfg['olt_ping_ip']) ? ($all[$this->cfg['olt_ping_ip']] ?? null) : null;
+        $all += self::pingResults($d['ping'], $this->equipTargets(), self::EQUIP_COUNT);
+        $equip = [];
+        foreach ($this->cfg['equip_list'] ?? [] as [$label, $ip]) {
+            $equip[] = ['label' => $label, 'target' => $ip] + ($all[$ip] ?? ['sent' => 0, 'received' => 0, 'loss' => null, 'rtt' => null, 'error' => 'sem resposta do ping']);
+        }
 
         $info = [
             'identity' => $d['ident'], 'board' => $res['board'] ?? null, 'version' => $res['version'] ?? null,
@@ -372,6 +394,6 @@ class MikrotikSsh
             'olt_ports' => $oltPorts,
         ];
 
-        return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions, 'dt' => $dt, 'ping' => $ping, 'olt_ping' => $oltPing];
+        return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions, 'dt' => $dt, 'ping' => $ping, 'olt_ping' => $oltPing, 'equip' => $equip];
     }
 }

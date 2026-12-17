@@ -78,6 +78,8 @@ class Device extends Model
             'ping_list' => array_slice(self::labeled((string) $this->opt('ping_targets', '')), 0, self::PING_MAX),
             'ping_targets' => array_column(array_slice(self::labeled((string) $this->opt('ping_targets', '')), 0, self::PING_MAX), 1),
             'ping_count' => (int) $this->opt('ping_count', 10),
+            // equipamentos da rede do cliente (Nome=IP): a RB pinga 2 vezes cada coleta e alarma quem não responder
+            'equip_list' => array_slice(self::labeled((string) $this->opt('equip_targets', '')), 0, self::EQUIP_MAX),
             'ping_loss_pct' => (float) $this->opt('ping_loss_pct', 20),
             'ping_max_ms' => $this->opt('ping_max_ms') !== null ? (float) $this->opt('ping_max_ms') : null,
             // PPPoE: queda em massa e mínimo de clientes online
@@ -119,6 +121,9 @@ class Device extends Model
 
     /** Máximo de destinos de ping por RB. */
     public const PING_MAX = 8;
+
+    /** Equipamentos da rede pingados pela RB (2 pings cada, aparecem no painel como online/offline). */
+    public const EQUIP_MAX = 30;
 
     /** Destinos sugeridos para o ping da RB (sites que os clientes mais usam). */
     public const PING_SUGESTAO = 'Google=google.com, YouTube=youtube.com, Cloudflare=1.1.1.1, Instagram=instagram.com, WhatsApp=web.whatsapp.com, Netflix=netflix.com';

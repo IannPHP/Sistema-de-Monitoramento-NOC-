@@ -278,3 +278,16 @@ tr.offrow td:nth-child(2) { color: var(--text); }
 /* rede sem OLT ou sem servidor PPPoE (ex.: casa ou empresa): essas partes somem */
 body.no-olt [data-need="olt"], body.no-pppoe [data-need="pppoe"] { display: none !important; }
 body.no-olt #rbpanel { grid-column: span 12; }
+
+/* equipamentos da rede (pingados pela RB) */
+.equip { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.eq { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; column-gap: 9px; row-gap: 2px; align-items: center;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+.eq i { width: 9px; height: 9px; border-radius: 50%; grid-row: 1 / span 2; background: var(--muted); }
+.eq.ok i { background: #22c55e; } .eq.warn i { background: #d28e05; } .eq.down i { background: #e45959; }
+.eq.down { border-color: rgba(228,89,89,.55); background: rgba(228,89,89,.08); }
+.eq b { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eq .ip { grid-column: 2; grid-row: 2; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.eq .v { grid-column: 3; grid-row: 1 / span 2; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.eq.down .v { color: #ff8b8c; font-weight: 600; }
+@media (max-width: 760px) { .equip { grid-template-columns: 1fr 1fr; } .eq { grid-template-columns: auto 1fr; } .eq .v { grid-column: 2; grid-row: 3; text-align: left; } }

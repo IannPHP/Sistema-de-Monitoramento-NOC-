@@ -118,6 +118,9 @@ class NocApiController extends Controller
             $out['rbping_labels'] = array_column($rbDev->mikrotikConfig()['ping_list'], 0);
             $out['pppoe'] = ['count' => $sessions !== null && ! $stale ? count($sessions) : $v('pppoe.count'),
                 'offline' => $v('pppoe.offline')];
+            [, $equip] = Store::getState($k('equip'));
+            $labels = array_column($rbDev->mikrotikConfig()['equip_list'], 0, 1);
+            $out['equip'] = $stale ? [] : array_values(array_filter($equip ?: [], fn ($e) => isset($labels[$e['target']])));
             [, $known] = Store::getState($k('ppp_known'));
             $out['features']['pppoe'] = ! empty($known) || ($out['pppoe']['count'] ?? 0) > 0;
             $out['features']['olt'] = $out['features']['olt'] || $rbDev->opt('olt_interface') || $rbDev->opt('olt_ping_ip');

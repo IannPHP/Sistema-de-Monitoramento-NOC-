@@ -183,6 +183,22 @@ class DeviceController extends Controller
                     }
                 }
             }],
+            'equip_targets' => ['nullable', 'string', 'max:2000', function ($attr, $val, $fail) {
+                $list = Device::labeled((string) $val);
+                if (count($list) > Device::EQUIP_MAX) {
+                    $fail('Use no máximo '.Device::EQUIP_MAX.' equipamentos.');
+                }
+                foreach ($list as [$label, $t]) {
+                    try {
+                        MikrotikSsh::safeTarget($t);
+                    } catch (\RuntimeException) {
+                        $fail("IP inválido no equipamento {$label}: {$t}. Use Nome=IP (ex.: Deco Sala=10.11.12.3).");
+                    }
+                    if (! preg_match('/^[\pL\pN ._\-]{1,30}$/u', $label)) {
+                        $fail("Nome inválido no equipamento {$t}: use só letras, números e espaço.");
+                    }
+                }
+            }],
             'ping_count' => 'nullable|integer|between:3,20',
             'ping_loss_pct' => 'nullable|numeric|between:1,100',
             'ping_max_ms' => 'nullable|numeric|between:1,5000',
@@ -223,6 +239,7 @@ class DeviceController extends Controller
                 'olt_interface' => implode(', ', array_map(fn ($x) => $x[0] === $x[1] ? $x[1] : "{$x[0]}={$x[1]}", Device::labeled((string) ($v['olt_interface'] ?? '')))) ?: null,
                 'ppp_ignore' => implode(', ', Device::list((string) ($v['ppp_ignore'] ?? ''))),
                 'ping_targets' => implode(', ', array_map(fn ($x) => $x[0] === $x[1] ? $x[1] : "{$x[0]}={$x[1]}", Device::labeled((string) ($v['ping_targets'] ?? '')))),
+                'equip_targets' => implode(', ', array_map(fn ($x) => $x[0] === $x[1] ? $x[1] : "{$x[0]}={$x[1]}", Device::labeled((string) ($v['equip_targets'] ?? '')))) ?: null,
                 'ping_count' => (int) ($v['ping_count'] ?? 10) ?: 10,
                 'ping_loss_pct' => (float) ($v['ping_loss_pct'] ?? 20) ?: 20,
                 'ping_max_ms' => isset($v['ping_max_ms']) ? (float) $v['ping_max_ms'] : null,

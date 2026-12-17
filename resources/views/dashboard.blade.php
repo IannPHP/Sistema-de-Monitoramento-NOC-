@@ -83,6 +83,11 @@
       <div class="chart tall" id="c-wan"></div>
     </div>
 
+    <div class="panel span-12" id="equippanel" hidden>
+      <h2>Equipamentos da rede <span class="hint" id="equipcount"></span><span class="hint right">ping feito pela RB a cada coleta</span></h2>
+      <div class="equip" id="equip"></div>
+    </div>
+
     <div data-need="pppoe" class="panel span-6">
       <h2>Clientes PPPoE online <span class="hint">sessões ativas na RB</span></h2>
       <div class="chart" id="c-pppoe"></div>

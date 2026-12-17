@@ -81,6 +81,7 @@ class MikrotikRunner extends Runner
         $samples['pppoe.offline'] = $this->known($r['sessions'], $now, $cfg);
         $samples += $this->ping($r['ping'] ?? [], $cfg, $now);
         $info['olt_ping'] = $this->oltPing($r['olt_ping'] ?? null, $cfg, $samples);
+        $samples += $this->equip($r['equip'] ?? [], $now);
         $this->usage($r, $now);
         Store::setState($this->key('rb'), $info, $now);
         $this->write($now, $samples);
@@ -232,6 +233,46 @@ class MikrotikRunner extends Runner
             }
         }
         Store::setState($this->key('ping'), $state, $now);
+
+        return $samples;
+    }
+
+    /** coletas seguidas sem resposta, por equipamento da rede */
+    private array $equipFails = [];
+
+    /**
+     * Equipamentos da rede do cliente (Decos, switches, câmeras...) pingados pela RB.
+     * Alarma quando o equipamento não responde em 2 coletas seguidas e fecha na 1ª resposta.
+     *
+     * @return array métricas equip.<ip>.rtt e equip.<ip>.loss
+     */
+    private function equip(array $list, int $now): array
+    {
+        $samples = [];
+        $state = [];
+        foreach ($list as $e) {
+            $k = self::pingKey($e['target']);
+            $name = "{$e['label']} ({$e['target']})";
+            $state[] = ['key' => $k, 'up' => $e['error'] === null && $e['loss'] !== null ? $e['loss'] < 100 : null] + $e;
+            if ($e['error'] !== null || $e['loss'] === null) {
+                continue;
+            }
+            $samples["equip.{$k}.rtt"] = $e['rtt'];
+            $samples["equip.{$k}.loss"] = $e['loss'];
+            $this->equipFails[$k] = $e['loss'] >= 100 ? ($this->equipFails[$k] ?? 0) + 1 : 0;
+            $was = $this->flags["equip_{$k}"]['active'] ?? false;
+            $this->flag("equip_{$k}", $was ? $e['loss'] >= 100 : $this->equipFails[$k] >= 2, 'rb_equip_down',
+                "{$name} não responde ao ping da RB", "{$name} voltou a responder", 'equipamento',
+                ['Equipamento' => $e['label'], 'IP' => $e['target'], 'Pings' => "{$e['received']} de {$e['sent']} responderam"]);
+        }
+        // equipamento tirado da lista: fecha o alarme que tinha ficado aberto
+        $keys = array_column($state, 'key');
+        foreach ($this->flags as $fk => $f) {
+            if ($f['active'] && str_starts_with($fk, 'equip_') && ! in_array(substr($fk, 6), $keys, true)) {
+                $this->flag($fk, false, $f['rule'], '', 'Equipamento removido do monitoramento', 'equipamento');
+            }
+        }
+        Store::setState($this->key('equip'), $state, $now);
 
         return $samples;
     }

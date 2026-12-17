@@ -101,6 +101,16 @@
   </section>
 
   <section class="fs" data-type="mikrotik">
+    <h2>Equipamentos da rede <span class="hint">Decos, switches, câmeras, rádios: a RB pinga cada um e o painel mostra online/offline</span></h2>
+    <div class="row">
+      <div class="field" style="flex:1 1 100%"><label for="equip_targets">Equipamentos <span class="hint">até {{ \App\Models\Device::EQUIP_MAX }}, opcional</span></label>
+        <textarea id="equip_targets" name="equip_targets" rows="3" placeholder="Ex.: Deco Sala=10.11.12.3, Switch=10.11.12.2">{{ $o('equip_targets') }}</textarea>
+        <small>Nome=IP, separados por vírgula. Use o IP interno: quem pinga é a RB, então funciona mesmo sem acesso de fora. Alarma quando um equipamento não responde em 2 coletas seguidas.</small>
+      </div>
+    </div>
+  </section>
+
+  <section class="fs" data-type="mikrotik">
     <h2>Alarmes de PPPoE <span class="hint">queda em massa e mínimo de clientes online</span></h2>
     <div class="row">
       <div class="field"><label for="pppoe_drop_pct">Queda em massa: caiu pelo menos (%)</label>

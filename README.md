@@ -255,8 +255,15 @@ NOC_OG_IMAGE=og-codexbox.png                # og.png tem a logo da DW; og-codexb
 ```
 
 Rede sem OLT ou sem servidor PPPoE (casa, empresa): o painel esconde sozinho os cartões e gráficos de OLT e PPPoE.
-Lembre que o servidor do painel não enxerga a rede interna do cliente: os equipamentos de lá entram como
-**destinos de ping da RB** (até 8, com nome), não como host.
+Lembre que o servidor do painel não enxerga a rede interna do cliente: os equipamentos de lá entram em
+**Equipamentos da rede** da RB (Nome=IP, até 30): a RB pinga cada um e o painel mostra online/offline e alarma quem cair.
+
+Cadastro da RB pelo terminal (pede a senha do SSH na hora, sem mostrar):
+
+```
+docker compose exec app php artisan noc:rb "RB Casa" --host=<ip> --porta=22 --wan="ether1" --capacidade=1000 \
+  --pings="Google=google.com, Internet=8.8.8.8" --equipamentos="Deco Sala=10.11.12.3, Switch=10.11.12.2"
+```
 
 ---
 

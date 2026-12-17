@@ -125,7 +125,8 @@ class DeviceController extends Controller
     private function fill(Device $d, Request $r): ?array
     {
         // aceita nomes com espaço e "|" (ex.: "ether1 | LINK WEB"); só barra o que quebraria o script da RB
-        $iface = ['nullable', 'regex:/^[^"\\\\$`;<>\r\n]+$/', 'max:60'];
+        // "<" e ">" valem: interface dinâmica de PPPoE (ex.: <pppoe-poplink>)
+        $iface = ['nullable', 'regex:/^[^"\\\\$`;\r\n]+$/', 'max:60'];
         $v = $r->validate([
             'name' => 'required|string|max:80',
             'type' => 'required|in:'.implode(',', array_keys(Device::TYPES)),

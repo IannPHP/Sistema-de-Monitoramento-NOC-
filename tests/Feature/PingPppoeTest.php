@@ -488,4 +488,32 @@ class PingPppoeTest extends TestCase
         $this->assertSame([['Link BKP', 'sfp1'], ['LAN', 'ether2 | LAN']], $d->fresh()->mikrotikConfig()['link_list']);
         $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['extra_links' => 'X=sfp1";/system reboot'])->assertSessionHasErrors('extra_links');
     }
+
+    public function test_link_pppoe_client_e_cliente_do_pppoe_server(): void
+    {
+        $cfg = (new Device(['type' => 'mikrotik', 'options' => ['wan_interface' => 'PPPOE | WEB', 'extra_links' => 'BKP=pppoe-out2, POP=<pppoe-poplink>']]))->mikrotikConfig();
+        $this->assertStringContainsString('/interface pppoe-client monitor [find name="PPPOE | WEB"] once', (new MikrotikSsh($cfg))->script());
+        $raw = fn ($b) => "IF|PPPOE | WEB|{$b}|{$b}|true|*9\nIF|pppoe-out2|{$b}|{$b}|false|*a\n"
+            ."PPPC|0|connected|2h10m5s|100.64.1.20\nPPPC|1|connecting||\nLINK||";
+        $fake = new class($cfg, [$raw(1000), $raw(2000)]) extends MikrotikSsh
+        {
+            public function __construct(array $cfg, private array $outs)
+            {
+                parent::__construct($cfg);
+            }
+
+            public function raw(): string
+            {
+                return array_shift($this->outs);
+            }
+        };
+        $fake->poll();
+        $p = $fake->poll();
+        $this->assertTrue($p['info']['wan_up']);
+        $this->assertSame(['status' => 'connected', 'uptime_s' => 7805, 'address' => '100.64.1.20'], $p['info']['wan_pppoe']);
+        $this->assertSame('connecting', $p['links'][0]['pppoe']['status']);
+        $this->assertFalse($p['links'][0]['running']);
+        $this->assertFalse($p['links'][1]['running']);   // <pppoe-poplink> sumiu = sessão caiu
+        $this->assertNull($p['links'][1]['pppoe']);
+    }
 }

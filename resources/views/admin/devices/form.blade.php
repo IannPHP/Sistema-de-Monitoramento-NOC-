@@ -58,7 +58,7 @@
     <div class="row">
       <div class="field"><label for="wan_interface">Interface do link (WAN)</label>
         <input id="wan_interface" name="wan_interface" value="{{ $o('wan_interface', 'ether1') }}" placeholder="ether2">
-        <small>Nome exato na RB. Use "Testar" para ver as interfaces com mais tráfego.</small>
+        <small>Nome exato na RB. Pode ser o PPPoE client (ex.: pppoe-out1). Use "Testar" para ver as interfaces com mais tráfego.</small>
       </div>
       <div class="field"><label for="wan_capacity_mbps">Capacidade contratada (Mbps)</label>
         <input id="wan_capacity_mbps" name="wan_capacity_mbps" type="number" min="1" step="any" value="{{ $o('wan_capacity_mbps', 1000) }}">
@@ -106,7 +106,7 @@
     <input type="hidden" name="extra_links" id="extra_links" value="{{ old('extra_links', $o('extra_links')) }}">
     <div class="pairs" data-kind="l" data-pairs="extra_links" data-a="Nome (ex.: Link BKP)" data-b="Interface na RB (ex.: sfp1)" data-list="rbIfaces" data-max="{{ \App\Models\Device::LINK_MAX }}"></div>
     <button type="button" class="btn sec sm" data-pair-add="extra_links">+ Adicionar link</button>
-    <small class="pairs-help">O link principal continua no campo "Interface do link (WAN)" acima. No gráfico de cada link extra, entrada = o que chega pela interface e saída = o que sai. Alarma ("Link extra caiu") assim que a interface fica sem link.</small>
+    <small class="pairs-help">O link principal continua no campo "Interface do link (WAN)" acima. Pode ser um PPPoE: o PPPoE client da RB (ex.: pppoe-out1) mostra também o status, o tempo conectado e o IP; um cliente do PPPoE server entra como &lt;pppoe-login&gt; e fica DOWN quando a sessão cai. No gráfico de cada link extra, entrada = o que chega pela interface e saída = o que sai. Alarma ("Link extra caiu") assim que a interface fica sem link.</small>
   </section>
 
   <section class="fs" data-type="mikrotik">

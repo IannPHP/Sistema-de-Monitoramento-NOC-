@@ -17,6 +17,7 @@ use RuntimeException;
  *   PING|alvo|tempo|status        (uma linha por resposta do ping feito pela própria RB)
  *   PINGN|alvo|enviados|recebidos (RouterOS sem "as-value" no ping: só a contagem)
  *   PINGE|alvo                    (a RB recusou o ping: falta a permissão "test" no grupo)
+ *   PPPC|n|status|uptime|ip       (link que é PPPoE client; n = 0 link principal, 1.. links extras)
  *   LINK|status|velocidade        (sempre a última linha)
  * Funciona em RouterOS v6 e v7 com um usuário do grupo "read" (o ping precisa também de "test").
  */
@@ -46,8 +47,22 @@ class MikrotikSsh
             ...$this->pingLines(),
             // filas simples (só leitura): consumo por IP dos equipamentos da rede
             ...(! empty($this->cfg['equip_list']) ? [':foreach q in=[/queue simple find] do={:put ("Q|".[/queue simple get $q target]."|".[/queue simple get $q bytes]."|".[/queue simple get $q disabled])}'] : []),
+            ...$this->pppoeClientLines(),
             ':do {:local m [/interface ethernet monitor '.$wan.' once as-value]; :put ("LINK|".($m->"status")."|".($m->"rate"))} on-error={:put "LINK||"}',
         ]);
+    }
+
+    /** Links que são PPPoE client: status, tempo conectado e IP (interface que não é PPPoE client não imprime nada). */
+    private function pppoeClientLines(): array
+    {
+        $names = array_merge([(string) $this->cfg['wan_interface']], array_column($this->cfg['link_list'] ?? [], 1));
+        $out = [];
+        foreach ($names as $n => $name) {
+            $out[] = ':do {:local m [/interface pppoe-client monitor [find name='.self::quoteName($name).'] once as-value]; '
+                .':put ("PPPC|'.$n.'|".($m->"status")."|".($m->"uptime")."|".($m->"local-address"))} on-error={}';
+        }
+
+        return $out;
     }
 
     /**
@@ -106,6 +121,11 @@ class MikrotikSsh
     }
 
     /** Nome de interface ou destino no nome da métrica (ether6 → ether6, 8.8.8.8 → 8_8_8_8). */
+    public static function isPppoeDynamic(string $name): bool
+    {
+        return (bool) preg_match('/^<pppoe-.+>$/', $name);
+    }
+
     public static function metricKey(string $name): string
     {
         return preg_replace('/[^A-Za-z0-9]/', '_', $name);
@@ -314,13 +334,18 @@ class MikrotikSsh
                         }
                     }
                     break;
+                case 'PPPC':
+                    $pppc[(int) $p[1]] = ['status' => $p[2] ?? null, 'uptime_s' => self::uptime($p[3] ?? null), 'address' => ($p[4] ?? '') ?: null];
+                    break;
                 case 'LINK':
                     $link = ['status' => $p[1] ?? null, 'rate' => $p[2] ?? null];
                     break;
             }
         }
 
-        return compact('res', 'ident', 'ifaces', 'ppp', 'link', 'ping', 'queues');
+        $pppc ??= [];
+
+        return compact('res', 'ident', 'ifaces', 'ppp', 'link', 'ping', 'queues', 'pppc');
     }
 
     public static function uptime(?string $s): ?int
@@ -403,13 +428,15 @@ class MikrotikSsh
         }
         // links extras (backup, LAN, SFP...): entrada = rx da interface, saída = tx
         $links = [];
-        foreach ($this->cfg['link_list'] ?? [] as [$label, $iface]) {
+        foreach ($this->cfg['link_list'] ?? [] as $n => [$label, $iface]) {
             [$lrx, $ltx] = $rates($iface);
             $k = self::metricKey($iface);
             $samples["xlink.{$k}.rx_bps"] = $lrx;
             $samples["xlink.{$k}.tx_bps"] = $ltx;
-            $links[] = ['label' => $label, 'interface' => $iface, 'key' => $k,
-                'running' => isset($d['ifaces'][$iface]) ? $d['ifaces'][$iface]['running'] : null, 'rx_bps' => $lrx, 'tx_bps' => $ltx];
+            // <pppoe-login> é a interface dinâmica de um cliente do PPPoE server: some quando a sessão cai
+            $running = isset($d['ifaces'][$iface]) ? $d['ifaces'][$iface]['running'] : (self::isPppoeDynamic($iface) ? false : null);
+            $links[] = ['label' => $label, 'interface' => $iface, 'key' => $k, 'running' => $running, 'rx_bps' => $lrx, 'tx_bps' => $ltx,
+                'pppoe' => $d['pppc'][$n + 1] ?? null];
         }
         $res = $d['res'];
         $samples['rb.cpu'] = $res['cpu'] ?? null;
@@ -459,6 +486,7 @@ class MikrotikSsh
             'uptime_s' => self::uptime($res['uptime'] ?? null), 'cpu' => $samples['rb.cpu'], 'mem_pct' => $samples['rb.mem_pct'],
             'wan_interface' => $wanName, 'wan_up' => (bool) $samples['wan.up'],
             'link_rate' => $d['link']['rate'] ?? null, 'link_status' => $d['link']['status'] ?? null,
+            'wan_pppoe' => $d['pppc'][0] ?? null,
             'olt_ports' => $oltPorts,
             // nomes das interfaces físicas (sugestões no cadastro das portas)
             'interfaces' => array_slice(array_values(array_filter(array_keys($d['ifaces']), fn ($n) => ! str_starts_with($n, '<'))), 0, 80),

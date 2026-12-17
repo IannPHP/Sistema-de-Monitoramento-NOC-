@@ -102,6 +102,7 @@ class NocApiController extends Controller
                 'interface' => $rbDev->opt('wan_interface', 'ether1'),
                 'up' => $rb && ! $stale ? (bool) ($rb['wan_up'] ?? false) : null,
                 'link_rate' => $rb['link_rate'] ?? null,
+                'pppoe' => $stale ? null : ($rb['wan_pppoe'] ?? null),
                 'capacity_bps' => (float) $rbDev->opt('wan_capacity_mbps', 1000) * 1e6,
                 'rx_bps' => $v('wan.rx_bps'), 'tx_bps' => $v('wan.tx_bps'),
                 'today_rx_bytes' => $sum[$k('wan.rx_bytes')][$today] ?? null,

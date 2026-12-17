@@ -243,6 +243,11 @@
     loadLinkSeries();
   }
 
+  // link que é PPPoE client: status, tempo conectado e IP recebido
+  function pppoeTxt(p) {
+    const on = p.status === "connected";
+    return on ? `PPPoE conectado há ${dur(p.uptime_s)}${p.address ? " · IP " + p.address : ""}` : `PPPoE ${p.status || "desconectado"}`;
+  }
   // ---- links extras (backup, LAN, SFP...): mesmo layout do link principal, um por link
   let linkKeys = [];
   function renderLinks(list) {
@@ -260,7 +265,7 @@
         </div>
         <div class="panel">
           <h2>${l.icon && window.nocIcon ? nocIcon(l.icon) : ""}${esc(l.label)} <span class="hint">${esc(l.interface)}</span>
-            <span class="xst" id="xl-st-${l.key}"></span><span class="hint right">link extra · entrada e saída da interface</span></h2>
+            <span class="xst" id="xl-st-${l.key}"></span><span class="hint right" id="xl-pp-${l.key}">link extra · entrada e saída da interface</span></h2>
           <div class="chart tall" id="c-xl-${l.key}"></div>
         </div></div>`).join("");
       list.forEach((l) => trafficChart("c-xl-" + l.key, [{ label: "Entrada", color: C.down }, { label: "Saída", color: C.up }], { height: 300 }));
@@ -272,6 +277,7 @@
       const st = $("xl-st-" + l.key);
       st.className = "xst " + (l.running === false ? "down" : l.running == null ? "unk" : "ok");
       st.textContent = l.running === false ? "DOWN" : l.running == null ? "sem leitura" : "UP";
+      $("xl-pp-" + l.key).textContent = l.pppoe ? pppoeTxt(l.pppoe) : "link extra · entrada e saída da interface";
     });
   }
   async function loadLinkSeries() {
@@ -382,7 +388,7 @@
     const w = o.wan || {};
     $("wanif").textContent = w.interface || ""; $("wanif2").textContent = w.interface || "";
     setStatus($("wanstatus"), w.up, w.up == null ? "Sem dados" : w.up ? "UP" : "DOWN");
-    $("wanlink").textContent = [w.link_rate && `Negociado em ${w.link_rate}`, w.capacity_bps && `Contratado ${bps(w.capacity_bps)}`].filter(Boolean).join(" · ") || "—";
+    $("wanlink").textContent = [w.pppoe ? pppoeTxt(w.pppoe) : w.link_rate && `Negociado em ${w.link_rate}`, w.capacity_bps && `Contratado ${bps(w.capacity_bps)}`].filter(Boolean).join(" · ") || "—";
     $("rx").innerHTML = bps(w.rx_bps, true);
     $("tx").innerHTML = bps(w.tx_bps, true);
     $("bigdn").innerHTML = bps(w.rx_bps, true);

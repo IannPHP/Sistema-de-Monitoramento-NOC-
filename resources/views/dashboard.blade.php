@@ -183,7 +183,7 @@
   </section>
   <section class="tiles others" id="others-end" hidden></section>
 </main>
-<footer>Monitoramento 24h por <img src="/noc/brand/codexbox-branco.png" alt="CODEXBOX"></footer>
+@include('partials.footer')
 
 <script src="/noc/uPlot.iife.min.js"></script>
 <script src="/noc/icons.js?v={{ filemtime(public_path('noc/icons.js')) }}"></script>

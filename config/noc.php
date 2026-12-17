@@ -12,6 +12,13 @@ return [
     'client_logo' => env('NOC_CLIENT_LOGO', 'noc/brand/dw-telecom.jpg'),
     // imagem da prévia do link (WhatsApp...): og.png tem a logo da DW; og-codexbox.png é só CODEXBOX
     'og_image' => env('NOC_OG_IMAGE', 'og.png'),
+    // rodapé do painel: responsável pela CODEXBOX e contatos (vazio = não mostra). Telefone só no .env, nunca no Git.
+    'footer' => [
+        'name' => env('NOC_FOOTER_NAME', 'Jose Ian'),
+        'role' => env('NOC_FOOTER_ROLE', 'Responsável · CODEXBOX'),
+        'instagram' => ltrim((string) env('NOC_FOOTER_INSTAGRAM', ''), '@'),
+        'whatsapp' => preg_replace('/\D/', '', (string) env('NOC_FOOTER_WHATSAPP', '')),
+    ],
     'poll_seconds' => (int) env('NOC_POLL_SECONDS', 15),
     'retention_days' => (int) env('NOC_RETENTION_DAYS', 60),
     'timezone' => env('NOC_TIMEZONE', 'America/Sao_Paulo'),

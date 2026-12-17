@@ -270,7 +270,7 @@
     $("client").textContent = o.client;
     $("setup").classList.toggle("show", !o.rb_device && !o.olt_device && !(o.others || []).length);
     renderOthers(o.others);
-    renderEquip(o.equip || [], o.ports || []);
+    renderEquip(o.equip || [], o.ports || [], o.rb);
     const f = o.features || {};
     document.body.classList.toggle("no-olt", f.olt === false);
     document.body.classList.toggle("no-pppoe", f.pppoe === false);
@@ -361,29 +361,62 @@
     $("updated").innerHTML = (stale ? "Atrasado" : "Online") + `<span class="hora"> · ${timeFmt.format(new Date())}</span>`;
   }
 
-  // ---- equipamentos da rede (pingados pela RB) e portas da RB: o que caiu aparece primeiro
-  function renderEquip(list, ports) {
+  // ---- equipamentos da rede: um cartão para as portas da RB e outro para os equipamentos (ping),
+  // cada linha com ✓/✕, minigráfico dos últimos 30 min, valor e bolinha de status; o que caiu fica no topo
+  function spark(vals) {
+    const v = (vals || []).map((x) => (x == null ? null : Number(x)));
+    const ok = v.filter((x) => x != null);
+    if (ok.length < 2) return `<svg class="spk" viewBox="0 0 64 18"></svg>`;
+    const lo = Math.min(...ok), hi = Math.max(...ok), span = hi - lo || 1, n = v.length - 1;
+    let d = "", pen = false;
+    v.forEach((x, i) => {
+      if (x == null) { pen = false; return; }
+      const px = (i / n) * 64, py = 16 - ((x - lo) / span) * 14;
+      d += `${pen ? "L" : "M"}${px.toFixed(1)} ${py.toFixed(1)}`;
+      pen = true;
+    });
+    return `<svg class="spk" viewBox="0 0 64 18" preserveAspectRatio="none"><path d="${d}"/></svg>`;
+  }
+  function eqCard(title, count, sub, right, rows) {
+    const bad = rows.filter((r) => r.st === 0).length, unk = rows.filter((r) => r.st === 1).length;
+    const badge = bad ? `<span class="eqb bad">✕ ${bad} com problema</span>` : `<span class="eqb ok">✓ ${rows.length - unk}/${rows.length} OK</span>`;
+    return `<div class="eqcard ${bad ? "bad" : ""}"><div class="eqh"><div><b>${title}</b><span class="eqn"> · ${count}</span></div>${badge}
+      <div class="eqsub">${sub}</div><div class="eqtot">${right}</div></div>
+      ${rows.sort((a, b) => a.st - b.st).map((r) => r.html).join("")}</div>`;
+  }
+  function eqRow(st, name, sub, sp, val, ms, title) {
+    const cls = st === 0 ? "down" : st === 1 ? "unk" : "ok";
+    return { st, html: `<div class="eqr ${cls}" title="${esc(title || "")}"><span class="ic">${st === 0 ? "✕" : st === 1 ? "?" : "✓"}</span>
+      <span class="nm"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${sp}<span class="val">${val}</span><span class="ms">${ms}</span><i></i></div>` };
+  }
+  function renderEquip(list, ports, rb) {
     $("equippanel").hidden = list.length + ports.length === 0;
     if (!list.length && !ports.length) return;
-    const cards = [
-      ...ports.map((p) => {
+    const cards = [];
+    if (ports.length) {
+      const rows = ports.map((p) => {
         const st = p.running === false ? 0 : p.running == null ? 1 : 2;
-        const cls = st === 0 ? "down" : st === 1 ? "unk" : "ok";
-        const val = st === 0 ? "DOWN" : st === 1 ? "não encontrada"
-          : `UP${p.rx_bps != null ? ` · ↓ ${bps(p.tx_bps)} ↑ ${bps(p.rx_bps)}` : ""}`;
-        return { st, html: `<div class="eq port ${cls}" title="Porta da RB"><i></i><b>${esc(p.label)}</b><span class="ip">porta ${esc(p.interface)}</span><span class="v">${val}</span></div>` };
-      }),
-      ...list.map((e) => {
+        return eqRow(st, p.label, p.interface, spark(p.spark), st === 2 ? `↓ ${bps(p.tx_bps)}` : "",
+          st === 0 ? "DOWN" : st === 1 ? "?" : "UP", st === 1 ? "Interface não encontrada na RB" : `↓ ${bps(p.tx_bps)} ↑ ${bps(p.rx_bps)}`);
+      });
+      const down = ports.reduce((a, p) => a + (p.tx_bps || 0), 0), up = ports.reduce((a, p) => a + (p.rx_bps || 0), 0);
+      cards.push(eqCard("Portas da RB", `${ports.length} ${ports.length === 1 ? "porta" : "portas"}`, esc(rb?.identity || "RB"),
+        `<span class="dn">↓${bps(down)}</span> <span class="up">↑${bps(up)}</span>`, rows));
+    }
+    if (list.length) {
+      const rows = list.map((e) => {
         const st = e.up === false ? 0 : e.up == null ? 1 : 2;
-        const cls = st === 0 ? "down" : st === 1 ? "unk" : (e.loss > 0 ? "warn" : "ok");
-        const val = st === 0 ? "sem resposta" : st === 1 ? (e.error ? "sem leitura" : "—")
-          : `${e.rtt == null ? "—" : nf1.format(e.rtt) + " ms"}${e.loss > 0 ? ` · perda ${nf0.format(e.loss)}%` : ""}`;
-        return { st, html: `<div class="eq ${cls}" title="${esc(e.error || "")}"><i></i><b>${esc(e.label)}</b><span class="ip">${esc(e.target)}</span><span class="v">${val}</span></div>` };
-      }),
-    ];
-    const off = cards.filter((c) => c.st === 0).length;
-    $("equipcount").innerHTML = off ? `<span class="offtxt">${off} com problema</span> · ${cards.length - off} ok` : `${cards.length} ok`;
-    $("equip").innerHTML = cards.sort((a, b) => a.st - b.st).map((c) => c.html).join("");
+        const ms = st === 0 ? "sem resp." : e.rtt == null ? "—" : `${e.rtt < 10 ? nf1.format(e.rtt) : nf0.format(e.rtt)}ms`;
+        return eqRow(st, e.label, e.target, spark(e.spark), e.loss > 0 && st === 2 ? `perda ${nf0.format(e.loss)}%` : "", ms, e.error || "");
+      });
+      const rtts = list.filter((e) => e.up && e.rtt != null).map((e) => e.rtt);
+      cards.push(eqCard("Equipamentos", `${list.length} ${list.length === 1 ? "equipamento" : "equipamentos"}`, "ping feito pela RB",
+        rtts.length ? `média ${nf1.format(rtts.reduce((a, b) => a + b, 0) / rtts.length)} ms` : "", rows));
+    }
+    const off = ports.filter((p) => p.running === false).length + list.filter((e) => e.up === false).length;
+    const total = ports.length + list.length;
+    $("equipcount").innerHTML = off ? `<span class="offtxt">${off} com problema</span> · ${total - off} ok` : `${total} ok`;
+    $("equip").innerHTML = cards.join("");
   }
 
   // ---- tabela PPPoE (online e offline)

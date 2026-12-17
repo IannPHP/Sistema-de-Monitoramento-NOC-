@@ -128,6 +128,20 @@ class NocApiController extends Controller
             $out['ports'] = $stale ? [] : array_values(array_map(fn ($p) => ['label' => $plabels[$p['interface']]] + $p,
                 array_filter($ports ?: [], fn ($p) => isset($plabels[$p['interface']]))));
             $out['interfaces'] = $rb['interfaces'] ?? [];
+            // minigráfico dos últimos 30 min em cada linha do quadro (latência do equipamento, download da porta)
+            $spark = function (array $list, string $metric) use ($k, $now) {
+                if (! $list) {
+                    return $list;
+                }
+                $s = Store::series(array_map(fn ($x) => $k(sprintf($metric, $x['key'])), $list), $now - 1800, $now, 60)['series'];
+                foreach ($list as $i => &$x) {
+                    $x['spark'] = array_map(fn ($v) => $v === null ? null : round($v, 2), $s[$i]);
+                }
+
+                return $list;
+            };
+            $out['equip'] = $spark($out['equip'], 'equip.%s.rtt');
+            $out['ports'] = $spark($out['ports'], 'port.%s.tx_bps');
             [, $known] = Store::getState($k('ppp_known'));
             $out['features']['pppoe'] = ! empty($known) || ($out['pppoe']['count'] ?? 0) > 0;
             $out['features']['olt'] = $out['features']['olt'] || $rbDev->opt('olt_interface') || $rbDev->opt('olt_ping_ip');

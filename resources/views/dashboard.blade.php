@@ -88,6 +88,8 @@
       </div>
     </div>
 
+    <div class="span-12 xlinks" id="xlinks" hidden></div>
+
     <div class="panel span-12" id="equippanel" hidden>
       <h2>Equipamentos da rede <span class="hint" id="equipcount"></span><span class="hint right">portas e ping feitos pela RB a cada coleta</span></h2>
       <div class="equip" id="equip"></div>

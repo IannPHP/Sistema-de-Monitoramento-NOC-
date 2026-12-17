@@ -240,6 +240,47 @@
     charts["c-rbloss"].scales.y.range = (u, min, max) => [0, Math.max(10, Math.ceil((max || 0) * 1.15))];
     makeChart("c-rbrtt", series, (v) => (v == null ? "—" : nf1.format(v) + " ms"), { height: 220 });
     loadPingSeries();
+    loadLinkSeries();
+  }
+
+  // ---- links extras (backup, LAN, SFP...): mesmo layout do link principal, um por link
+  let linkKeys = [];
+  function renderLinks(list) {
+    const box = $("xlinks");
+    box.hidden = !list.length;
+    const sig = list.map((l) => `${l.key}|${l.label}|${l.icon || ""}`).join(",");
+    if (sig !== box.dataset.sig) {
+      box.dataset.sig = sig;
+      linkKeys.forEach((k) => { delete charts["c-xl-" + k]; delete traffic["c-xl-" + k]; });
+      linkKeys = list.map((l) => l.key);
+      box.innerHTML = list.map((l) => `<div class="wanrow">
+        <div class="bigstats">
+          <div class="panel big dn"><span class="bl">Entrada agora</span><b id="xl-dn-${l.key}">—</b></div>
+          <div class="panel big up"><span class="bl">Saída agora</span><b id="xl-up-${l.key}">—</b></div>
+        </div>
+        <div class="panel">
+          <h2>${l.icon && window.nocIcon ? nocIcon(l.icon) : ""}${esc(l.label)} <span class="hint">${esc(l.interface)}</span>
+            <span class="xst" id="xl-st-${l.key}"></span><span class="hint right">link extra · entrada e saída da interface</span></h2>
+          <div class="chart tall" id="c-xl-${l.key}"></div>
+        </div></div>`).join("");
+      list.forEach((l) => trafficChart("c-xl-" + l.key, [{ label: "Entrada", color: C.down }, { label: "Saída", color: C.up }], { height: 300 }));
+      loadLinkSeries();
+    }
+    list.forEach((l) => {
+      $("xl-dn-" + l.key).innerHTML = bps(l.rx_bps, true);
+      $("xl-up-" + l.key).innerHTML = bps(l.tx_bps, true);
+      const st = $("xl-st-" + l.key);
+      st.className = "xst " + (l.running === false ? "down" : l.running == null ? "unk" : "ok");
+      st.textContent = l.running === false ? "DOWN" : l.running == null ? "sem leitura" : "UP";
+    });
+  }
+  async function loadLinkSeries() {
+    await Promise.all(linkKeys.map(async (k) => {
+      try {
+        const r = await API.get(q(`series?group=xlink&k=${encodeURIComponent(k)}&range=${range}`));
+        if (traffic["c-xl-" + k]) setTraffic("c-xl-" + k, [r.ts].concat(r.series));
+      } catch (e) { console.warn("série link", k, e); }
+    }));
   }
   async function loadPingSeries() {
     if (!pingTargets) return;
@@ -331,6 +372,7 @@
     $("setup").classList.toggle("show", !o.rb_device && !o.olt_device && !(o.others || []).length);
     renderOthers(o.others);
     renderEquip(o.equip || [], o.ports || [], o.rb);
+    renderLinks(o.links || []);
     const f = o.features || {};
     document.body.classList.toggle("no-olt", f.olt === false);
     document.body.classList.toggle("no-pppoe", f.pppoe === false);

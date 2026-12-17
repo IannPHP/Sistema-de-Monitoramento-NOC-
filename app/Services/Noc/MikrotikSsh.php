@@ -401,6 +401,16 @@ class MikrotikSsh
             $ports[] = ['label' => $label, 'interface' => $iface, 'key' => $k,
                 'running' => isset($d['ifaces'][$iface]) ? $d['ifaces'][$iface]['running'] : null, 'rx_bps' => $prx, 'tx_bps' => $ptx];
         }
+        // links extras (backup, LAN, SFP...): entrada = rx da interface, saída = tx
+        $links = [];
+        foreach ($this->cfg['link_list'] ?? [] as [$label, $iface]) {
+            [$lrx, $ltx] = $rates($iface);
+            $k = self::metricKey($iface);
+            $samples["xlink.{$k}.rx_bps"] = $lrx;
+            $samples["xlink.{$k}.tx_bps"] = $ltx;
+            $links[] = ['label' => $label, 'interface' => $iface, 'key' => $k,
+                'running' => isset($d['ifaces'][$iface]) ? $d['ifaces'][$iface]['running'] : null, 'rx_bps' => $lrx, 'tx_bps' => $ltx];
+        }
         $res = $d['res'];
         $samples['rb.cpu'] = $res['cpu'] ?? null;
         $samples['rb.mem_pct'] = ! empty($res['total']) ? 100 * ($res['total'] - $res['free']) / $res['total'] : null;
@@ -454,6 +464,6 @@ class MikrotikSsh
             'interfaces' => array_slice(array_values(array_filter(array_keys($d['ifaces']), fn ($n) => ! str_starts_with($n, '<'))), 0, 80),
         ];
 
-        return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions, 'dt' => $dt, 'ping' => $ping, 'olt_ping' => $oltPing, 'equip' => $equip, 'ports' => $ports];
+        return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions, 'dt' => $dt, 'ping' => $ping, 'olt_ping' => $oltPing, 'equip' => $equip, 'ports' => $ports, 'links' => $links];
     }
 }

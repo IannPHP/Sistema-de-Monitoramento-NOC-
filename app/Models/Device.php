@@ -80,6 +80,8 @@ class Device extends Model
             'ping_count' => (int) $this->opt('ping_count', 10),
             // equipamentos da rede do cliente (Nome=IP): a RB pinga 2 vezes cada coleta e alarma quem não responder
             // portas da RB acompanhadas (Nome=interface): status e tráfego, alarme quando caem
+            // links extras (Nome=interface): gráfico e números grandes iguais aos do link principal, alarme quando cai
+            'link_list' => array_slice(self::labeled((string) $this->opt('extra_links', '')), 0, self::LINK_MAX),
             'port_list' => array_slice(self::labeled((string) $this->opt('port_targets', '')), 0, self::PORT_MAX),
             // ícone escolhido por item: "e:<ip>" (equipamento) ou "p:<interface>" (porta) => código de ICONS
             'icons' => array_filter((array) $this->opt('item_icons', []), fn ($i) => in_array($i, self::ICONS, true)),
@@ -131,6 +133,9 @@ class Device extends Model
 
     /** Portas da RB acompanhadas (status UP/DOWN e tráfego), no quadro "Equipamentos da rede". */
     public const PORT_MAX = 20;
+
+    /** Links extras por RB (backup, LAN, SFP...), cada um com gráfico igual ao do link principal. */
+    public const LINK_MAX = 4;
 
     /** Ícones que podem ir antes do nome de um equipamento ou porta (mesmos códigos de public/noc/icons.js). */
     public const ICONS = ['roteador', 'wifi', 'switch', 'camera', 'dvr', 'tv', 'computador', 'notebook', 'celular', 'servidor',

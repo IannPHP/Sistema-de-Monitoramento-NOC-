@@ -444,4 +444,48 @@ class PingPppoeTest extends TestCase
         $this->assertArrayNotHasKey('rb_reboot', $this->active($r));       // passou de 10 min: fecha
         $this->assertTrue(\DB::table('noc_events')->where('message', 'like', 'RB reiniciou%')->exists());
     }
+
+    public function test_link_extra_com_grafico_e_alarme(): void
+    {
+        $d = Device::create(['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22,
+            'options' => ['wan_interface' => 'ether1', 'extra_links' => 'Link BKP=sfp1']]);
+        $raw = fn ($up, $b) => "IF|ether1|1|2|true|*1\nIF|sfp1|{$b}|".($b / 2).'|'.($up ? 'true' : 'false')."|*2\nLINK|link-ok|1Gbps";
+        $fake = new class($d->mikrotikConfig(), [$raw(true, 1000), $raw(false, 4750)]) extends MikrotikSsh
+        {
+            public function __construct(array $cfg, private array $outs)
+            {
+                parent::__construct($cfg);
+            }
+
+            public function raw(): string
+            {
+                return array_shift($this->outs);
+            }
+        };
+        $p1 = $fake->poll();
+        $this->assertSame(['Link BKP', 'sfp1', true], [$p1['links'][0]['label'], $p1['links'][0]['interface'], $p1['links'][0]['running']]);
+        $p2 = $fake->poll();
+        $this->assertFalse($p2['links'][0]['running']);
+        $this->assertArrayHasKey('xlink.sfp1.rx_bps', $p2['samples']);
+
+        $q = [['links' => $p1['links']] + $this->coleta(0), ['links' => $p2['links']] + $this->coleta(0)];
+        $r = $this->runner($d, $q);
+        $r->tick(time() - 15);
+        $this->assertArrayNotHasKey('xlink_sfp1', $this->active($r));
+        Store::writeSamples(time() - 15, [$d->key('xlink.sfp1.rx_bps') => 2000, $d->key('xlink.sfp1.tx_bps') => 1000]);
+        $r->tick(time());
+        $this->assertSame('desastre', $this->active($r)['xlink_sfp1']);
+
+        $u = \App\Models\User::factory()->create();
+        $this->actingAs($u)->getJson('/api/overview')->assertJsonPath('links.0.label', 'Link BKP')->assertJsonPath('links.0.running', false);
+        $s = $this->actingAs($u)->getJson('/api/series?group=xlink&k=sfp1&range=1h')->assertOk()->json();
+        $this->assertCount(2, $s['series']);
+        $this->actingAs($u)->getJson('/api/series?group=xlink&k=../x&range=1h')->assertStatus(400);
+
+        $admin = \App\Models\User::factory()->create(['role' => 'admin']);
+        $base = ['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22, 'active' => 1, 'wan_interface' => 'ether1'];
+        $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['extra_links' => 'Link BKP=sfp1, LAN=ether2 | LAN'])->assertSessionHasNoErrors();
+        $this->assertSame([['Link BKP', 'sfp1'], ['LAN', 'ether2 | LAN']], $d->fresh()->mikrotikConfig()['link_list']);
+        $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['extra_links' => 'X=sfp1";/system reboot'])->assertSessionHasErrors('extra_links');
+    }
 }

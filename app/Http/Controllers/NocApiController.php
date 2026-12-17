@@ -128,6 +128,11 @@ class NocApiController extends Controller
             $plabels = array_column($rbDev->mikrotikConfig()['port_list'], 0, 1);
             $out['ports'] = $stale ? [] : array_values(array_map(fn ($p) => ['label' => $plabels[$p['interface']], 'icon' => $icons['p:'.$p['interface']] ?? null] + $p,
                 array_filter($ports ?: [], fn ($p) => isset($plabels[$p['interface']]))));
+            [, $links] = Store::getState($k('links'));
+            $llabels = array_column($rbDev->mikrotikConfig()['link_list'], 0, 1);
+            $out['links'] = array_values(array_map(fn ($l) => ['label' => $llabels[$l['interface']], 'icon' => $icons['l:'.$l['interface']] ?? null,
+                'running' => $stale ? null : $l['running']] + $l,
+                array_filter($links ?: [], fn ($l) => isset($llabels[$l['interface']]))));
             $out['interfaces'] = $rb['interfaces'] ?? [];
             // minigráfico dos últimos 30 min em cada linha do quadro (latência do equipamento, download da porta)
             $spark = function (array $list, string $metric) use ($k, $now) {
@@ -204,6 +209,18 @@ class NocApiController extends Controller
         $group = $r->query('group');
         $range = $r->query('range', '24h');
         $pingGroup = in_array($group, ['rbloss', 'rbrtt'], true);
+        if ($group === 'xlink') {
+            // link extra: entrada e saída da interface escolhida (k = chave da interface)
+            $key = (string) $r->query('k');
+            abort_unless(preg_match('/^[A-Za-z0-9_\-]{1,80}$/', $key) && isset(self::RANGES[$range]), 400, 'Parâmetro inválido');
+            $span = self::RANGES[$range];
+            $now = time();
+            $step = max(config('noc.poll_seconds'), intdiv($span, 360));
+            $dev = $this->device($r, 'mikrotik');
+
+            return ['step' => $step] + ($dev ? Store::series([$dev->key("xlink.{$key}.rx_bps"), $dev->key("xlink.{$key}.tx_bps")], $now - $span, $now, $step)
+                : ['ts' => [], 'series' => [[], []]]);
+        }
         abort_unless(($pingGroup || isset(self::GROUPS[$group])) && isset(self::RANGES[$range]), 400, 'Parâmetro inválido');
         $span = self::RANGES[$range];
         $now = time();

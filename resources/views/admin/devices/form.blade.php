@@ -102,6 +102,14 @@
 
   @php($rbIfaces = $device->exists ? (\App\Services\Noc\Store::getState($device->key('rb'))[1]['interfaces'] ?? []) : [])
   <section class="fs" data-type="mikrotik">
+    <h2>Links extras <span class="hint">backup, LAN, SFP... cada um ganha um gráfico igual ao do link principal · até {{ \App\Models\Device::LINK_MAX }}</span></h2>
+    <input type="hidden" name="extra_links" id="extra_links" value="{{ old('extra_links', $o('extra_links')) }}">
+    <div class="pairs" data-kind="l" data-pairs="extra_links" data-a="Nome (ex.: Link BKP)" data-b="Interface na RB (ex.: sfp1)" data-list="rbIfaces" data-max="{{ \App\Models\Device::LINK_MAX }}"></div>
+    <button type="button" class="btn sec sm" data-pair-add="extra_links">+ Adicionar link</button>
+    <small class="pairs-help">O link principal continua no campo "Interface do link (WAN)" acima. No gráfico de cada link extra, entrada = o que chega pela interface e saída = o que sai. Alarma ("Link extra caiu") assim que a interface fica sem link.</small>
+  </section>
+
+  <section class="fs" data-type="mikrotik">
     <h2>Equipamentos da rede <span class="hint">aparecem no painel no quadro "Equipamentos da rede", com alarme quando caem</span></h2>
 
     <input type="hidden" name="item_icons" id="item_icons" value="{{ old('item_icons', json_encode($device->opt('item_icons') ?: new \stdClass)) }}">

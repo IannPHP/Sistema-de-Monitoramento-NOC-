@@ -96,6 +96,7 @@ class MikrotikRunner extends Runner
         $info['olt_ping'] = $this->oltPing($r['olt_ping'] ?? null, $cfg, $samples);
         $samples += $this->equip($r['equip'] ?? [], $now);
         $this->ports($r['ports'] ?? [], $now);
+        $this->links($r['links'] ?? [], $now);
         $this->usage($r, $now);
         Store::setState($this->key('rb'), $info, $now);
         $this->write($now, $samples);
@@ -282,6 +283,27 @@ class MikrotikRunner extends Runner
             }
         }
         Store::setState($this->key('ports'), $list, $now);
+    }
+
+    /** Links extras (backup, LAN, SFP...): alarme na hora em que a interface fica sem link. */
+    private function links(array $list, int $now): void
+    {
+        $keys = [];
+        foreach ($list as $l) {
+            $keys[] = $l['key'];
+            if ($l['running'] === null) {
+                continue;   // interface não encontrada: aparece "?" no painel
+            }
+            $name = "Link {$l['label']} ({$l['interface']})";
+            $this->flag("xlink_{$l['key']}", ! $l['running'], 'link_extra_caiu', "{$name} CAIU", "{$name} voltou", 'link',
+                ['Link' => $l['label'], 'Interface' => $l['interface']]);
+        }
+        foreach ($this->flags as $fk => $f) {
+            if ($f['active'] && str_starts_with($fk, 'xlink_') && ! in_array(substr($fk, 6), $keys, true)) {
+                $this->flag($fk, false, $f['rule'], '', 'Link removido do monitoramento', 'link');
+            }
+        }
+        Store::setState($this->key('links'), $list, $now);
     }
 
     /** coletas seguidas sem resposta, por equipamento da rede */

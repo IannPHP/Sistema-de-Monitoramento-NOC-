@@ -399,6 +399,7 @@
       } catch (e) { console.warn("série", g, e); }
     }));
     loadPingSeries();
+    loadHostSeries();
   }
 
   async function loadUsage() {
@@ -417,22 +418,82 @@
     el.textContent = txt;
   }
 
-  function renderOthers(list) {
-    const box = $("others");
-    box.hidden = !list || !list.length;
-    if (box.hidden) return;
-    box.innerHTML = list.map((h) => {
-      const bad = h.checks.filter((c) => c.ok === false).length;
-      const st = h.up == null ? "Sem dados" : h.up ? "OK" : `${bad} com problema`;
-      const cls = h.up == null ? "unk" : h.up ? "ok" : "down";
-      const rows = h.checks.map((c) => {
-        const dot = c.ok == null ? "unk" : c.ok ? (c.limit ? "warn" : "ok") : "down";
-        return `<li class="${dot}" title="${esc(c.limit || "")}"><span class="d"></span><b>${esc(c.name)}</b><span class="v">${esc(c.limit || c.text)}</span></li>`;
-      }).join("");
-      return `<div class="tile host"><div class="label">${esc(h.name)} <span class="muted" style="text-transform:none;letter-spacing:0">${esc(h.host)}</span></div>
-        <div><span class="status ${cls}">${st}</span></div>
-        <ul class="checks">${rows || '<li class="unk"><span class="v">sem verificações</span></li>'}</ul></div>`;
+  // ---- hosts (Novo host): cada um no lugar, formato e tamanho escolhidos na Administração
+  let hostsEquip = [];
+  const hostCharts = {};   // id do host => elemento do gráfico
+  function hostStatus(h) {
+    const bad = h.checks.filter((c) => c.ok === false).length;
+    return { cls: h.up == null ? "unk" : h.up ? "ok" : "down", txt: h.up == null ? "Sem dados" : h.up ? "OK" : bad === 1 ? "1 com problema" : `${bad} com problema` };
+  }
+  function hostName(h) {
+    return `<span class="hnm">${h.panel.icon && window.nocIcon ? nocIcon(h.panel.icon) : ""}${esc(h.name)}</span>`;
+  }
+  function hostBody(h) {
+    const s = hostStatus(h);
+    const rows = h.checks.map((c) => {
+      const dot = c.ok == null ? "unk" : c.ok ? (c.limit ? "warn" : "ok") : "down";
+      return `<li class="${dot}" title="${esc(c.limit || "")}"><span class="d"></span><b>${esc(c.name)}</b><span class="v">${esc(c.limit || c.text)}</span></li>`;
     }).join("");
+    if (h.panel.format === "quadrado") {
+      const c = h.checks.find((x) => x.ok === false) || h.checks[0];
+      return `<div class="label">${hostName(h)} <span class="muted hip">${esc(h.host)}</span></div>
+        <div><span class="status ${s.cls}">${s.txt}</span></div>
+        <div class="sub">${c ? `${esc(c.name)}: ${esc(c.limit || c.text)}` : "sem verificações"}</div>`;
+    }
+    if (h.panel.format === "grafico") {
+      return `<div class="hh"><span class="hn">${hostName(h)} <span class="muted hip">${esc(h.host)}</span></span><span class="xst ${s.cls}">${s.txt}</span></div>`;
+    }
+    return `<div class="label">${hostName(h)} <span class="muted hip">${esc(h.host)}</span></div>
+      <div><span class="status ${s.cls}">${s.txt}</span></div>
+      <ul class="checks">${rows || '<li class="unk"><span class="v">sem verificações</span></li>'}</ul>`;
+  }
+  function renderOthers(list) {
+    list = list || [];
+    hostsEquip = list.filter((h) => h.panel.place === "equipamentos");
+    const boxes = { topo: $("tiles"), blocos: $("others"), fim: $("others-end") };
+    const seen = new Set();
+    list.forEach((h) => {
+      const box = boxes[h.panel.place];
+      if (!box) return;
+      const sig = [h.panel.place, h.panel.format, h.panel.size, h.chart?.kind || ""].join("|");
+      let el = document.getElementById("host-" + h.id);
+      if (el && el.dataset.sig !== sig) { el.remove(); delete charts["c-h" + h.id]; delete traffic["c-h" + h.id]; delete hostCharts[h.id]; el = null; }
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "host-" + h.id;
+        el.dataset.sig = sig;
+        el.className = `tile htile sz-${h.panel.size} fmt-${h.panel.format}`;
+        el.innerHTML = `<div class="hbody"></div>` + (h.panel.format === "grafico" ? `<div class="chart" id="c-h${h.id}"></div>` : "");
+      }
+      box.appendChild(el);   // na ordem da lista (posição escolhida)
+      seen.add(el.id);
+      el.querySelector(".hbody").innerHTML = hostBody(h);
+      if (h.panel.format === "grafico" && !hostCharts[h.id]) {
+        hostCharts[h.id] = true;
+        const id = "c-h" + h.id;
+        if (!h.chart) { $(id).innerHTML = '<div class="sub" style="padding:8px 0">Este host não tem verificação com valor para o gráfico (porta SNMP, ping, TCP, HTTP ou valor SNMP).</div>'; }
+        else if (h.chart.kind === "bps") trafficChart(id, h.chart.labels.map((l, i) => ({ label: l, color: i ? C.up : C.down })), {});
+        else gChart(id, h.chart.labels.map((l) => ({ label: l, color: C.down })), h.chart.kind === "ms" ? (v) => (v == null ? "—" : nf1.format(v) + " ms") : (v) => (v == null ? "—" : nf1.format(v)));
+        if (h.chart) loadHostSeries(h.id);
+      }
+    });
+    document.querySelectorAll(".htile").forEach((el) => {
+      if (!seen.has(el.id)) { const id = el.id.slice(5); delete charts["c-h" + id]; delete traffic["c-h" + id]; delete hostCharts[id]; el.remove(); }
+    });
+    // a CPU da RB e os cartões fixos ficam antes dos hosts do topo
+    $("others").hidden = !$("others").children.length;
+    $("others-end").hidden = !$("others-end").children.length;
+  }
+  async function loadHostSeries(id) {
+    const ids = id ? [id] : Object.keys(hostCharts);
+    await Promise.all(ids.map(async (i) => {
+      const el = "c-h" + i;
+      if (!traffic[el]) return;
+      try {
+        const r = await API.get(q(`series?group=host&id=${i}&range=${range}`));
+        setTraffic(el, [r.ts].concat(r.series));
+      } catch (e) { console.warn("série host", i, e); }
+    }));
   }
 
   async function loadOverview() {
@@ -572,8 +633,8 @@
       <span class="nm"><b>${icon && window.nocIcon ? nocIcon(icon) : ""}${esc(name)}</b><small>${esc(sub)}</small></span>${sp}<span class="val">${val}</span><span class="ms">${ms}</span><i></i></div>` };
   }
   function renderEquip(list, ports, rb) {
-    $("equippanel").hidden = list.length + ports.length === 0;
-    if (!list.length && !ports.length) return;
+    $("equippanel").hidden = list.length + ports.length + hostsEquip.length === 0;
+    if (!list.length && !ports.length && !hostsEquip.length) return;
     const cards = [];
     if (ports.length) {
       const rows = ports.map((p) => {
@@ -602,8 +663,13 @@
       cards.push(eqCard("Equipamentos", `${list.length} ${list.length === 1 ? "equipamento" : "equipamentos"}`, withQ.length ? "ping e consumo pela RB" : "ping feito pela RB",
         (rtts.length ? `média ${nf1.format(rtts.reduce((a, b) => a + b, 0) / rtts.length)} ms` : "") + tot, rows));
     }
-    const off = ports.filter((p) => p.running === false).length + list.filter((e) => e.up === false).length;
-    const total = ports.length + list.length;
+    // hosts com lugar "Equipamentos da rede": um cartão "x/y OK" com as verificações
+    hostsEquip.forEach((h) => {
+      const rows = h.checks.map((c) => eqRow(c.ok === false ? 0 : c.ok == null ? 1 : 2, c.name, c.type, "", "", esc(c.limit || c.text), c.limit || c.text, null));
+      cards.push(eqCard(hostName(h), `${h.checks.length} ${h.checks.length === 1 ? "verificação" : "verificações"}`, esc(h.host), "", rows));
+    });
+    const off = ports.filter((p) => p.running === false).length + list.filter((e) => e.up === false).length + hostsEquip.filter((h) => h.up === false).length;
+    const total = ports.length + list.length + hostsEquip.length;
     $("equipcount").innerHTML = off ? `<span class="offtxt">${off} com problema</span> · ${total - off} ok` : `${total} ok`;
     $("equip").innerHTML = cards.join("");
   }

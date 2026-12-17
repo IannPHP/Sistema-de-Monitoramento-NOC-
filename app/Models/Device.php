@@ -140,6 +140,30 @@ class Device extends Model
     public const LINK_MAX = 4;
 
     /** Ícones que podem ir antes do nome de um equipamento ou porta (mesmos códigos de public/noc/icons.js). */
+    /** Onde um host aparece no painel, em que formato e tamanho (Administração → host → "No painel"). */
+    public const PANEL_PLACES = ['topo' => 'Nos cartões do topo', 'blocos' => 'Abaixo dos cartões do topo', 'equipamentos' => 'No quadro "Equipamentos da rede"',
+        'fim' => 'No fim do painel', 'oculto' => 'Não mostrar (só alarmes)'];
+
+    public const PANEL_FORMATS = ['quadrado' => 'Quadrado (nome, status e valor)', 'lista' => 'Lista de verificações', 'grafico' => 'Gráfico (igual ao do link)'];
+
+    public const PANEL_SIZES = [1 => 'Pequeno', 2 => 'Médio', 3 => 'Grande', 4 => 'Linha inteira'];
+
+    /** Opções de painel de um host, com os padrões. */
+    public function panel(): array
+    {
+        $place = $this->opt('panel_place', 'blocos');
+        $format = $this->opt('panel_format', 'lista');
+        $size = (int) $this->opt('panel_size', 2);
+
+        return [
+            'place' => isset(self::PANEL_PLACES[$place]) ? $place : 'blocos',
+            'format' => isset(self::PANEL_FORMATS[$format]) ? $format : 'lista',
+            'size' => isset(self::PANEL_SIZES[$size]) ? $size : 2,
+            'order' => (int) $this->opt('panel_order', 0),
+            'icon' => in_array($this->opt('panel_icon'), self::ICONS, true) ? $this->opt('panel_icon') : null,
+        ];
+    }
+
     public const ICONS = ['roteador', 'wifi', 'switch', 'camera', 'dvr', 'tv', 'computador', 'notebook', 'celular', 'servidor',
         'impressora', 'videogame', 'som', 'lampada', 'casa', 'nuvem', 'telefone', 'porta'];
 

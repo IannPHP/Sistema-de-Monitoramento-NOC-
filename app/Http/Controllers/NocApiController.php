@@ -58,7 +58,8 @@ class NocApiController extends Controller
         $rbDev = $this->device($r, 'mikrotik');
         $oltDev = $this->device($r, 'hioso');
         [, $alerts] = Store::getState('alerts');
-        $others = Device::where('type', 'host')->where('active', true)->with('checks')->orderBy('name')->get();
+        $others = Device::where('type', 'host')->where('active', true)->with('checks')->orderBy('name')->get()
+            ->sortBy(fn (Device $d) => sprintf('%05d', $d->panel()['order'] + 1000))->values();
         $ids = array_merge([$rbDev?->id, $oltDev?->id], $others->pluck('id')->all());
         $alerts = array_values(array_filter($alerts ?: [], fn ($a) => in_array($a['device_id'] ?? null, $ids)));
 
@@ -210,8 +211,10 @@ class NocApiController extends Controller
                 'ok' => $stale ? null : (bool) $st['ok'],
                 'text' => $stale ? ($st ? 'sem leitura recente' : 'aguardando a primeira leitura') : ($st['ok'] ? $st['text'] : ($st['error'] ?? $st['text'])),
                 'limit' => $stale ? null : ($st['limit'] ?? null),
+                'value' => $stale ? null : ($st['value'] ?? null), 'unit' => $st['unit'] ?? null,
             ];
         }
+        $chart = self::hostChart($d);
         $known = array_filter(array_column($checks, 'ok'), fn ($x) => $x !== null);
 
         return [
@@ -219,7 +222,28 @@ class NocApiController extends Controller
             // host no ar se todas as verificações com leitura passaram
             'up' => $known ? ! in_array(false, $known, true) : null,
             'checks' => $checks,
+            'panel' => $d->panel(),
+            'chart' => $chart ? ['kind' => $chart['kind'], 'labels' => $chart['labels']] : null,
         ];
+    }
+
+    /** Verificação do host que vira gráfico no formato "Gráfico": a primeira que grava valores. */
+    private static function hostChart(Device $d): ?array
+    {
+        foreach ($d->checks->where('active', true) as $c) {
+            $m = match ($c->type) {
+                'snmp_port' => ['bps', ['rx_bps' => 'Entrada', 'tx_bps' => 'Saída']],
+                'ping' => ['ms', ['ms' => $c->name.' (ms)']],
+                'tcp', 'http' => ['ms', ['ms' => $c->name.' (ms)']],
+                'snmp_oid' => ['num', ['value' => $c->name]],
+                default => null,
+            };
+            if ($m) {
+                return ['kind' => $m[0], 'labels' => array_values($m[1]), 'interval' => (int) $c->interval_s, 'keys' => array_map(fn ($k) => $d->key("c{$c->id}.{$k}"), array_keys($m[1]))];
+            }
+        }
+
+        return null;
     }
 
     public function series(Request $r)
@@ -227,6 +251,18 @@ class NocApiController extends Controller
         $group = $r->query('group');
         $range = $r->query('range', '24h');
         $pingGroup = in_array($group, ['rbloss', 'rbrtt'], true);
+        if ($group === 'host') {
+            // host no formato "Gráfico": a série da primeira verificação que grava valores
+            $dev = Device::where('type', 'host')->with('checks')->find((int) $r->query('id'));
+            abort_unless($dev && isset(self::RANGES[$range]), 400, 'Parâmetro inválido');
+            $span = self::RANGES[$range];
+            $now = time();
+            $c = self::hostChart($dev);
+            // passo pelo menos do tamanho do intervalo da verificação, para a linha não sair picotada
+            $step = max(config('noc.poll_seconds'), $c['interval'] ?? 0, intdiv($span, 360));
+
+            return ['step' => $step, 'labels' => $c['labels'] ?? []] + ($c ? Store::series($c['keys'], $now - $span, $now, $step) : ['ts' => [], 'series' => []]);
+        }
         if ($group === 'xlink') {
             // link extra: entrada e saída da interface escolhida (k = chave da interface)
             $key = (string) $r->query('k');

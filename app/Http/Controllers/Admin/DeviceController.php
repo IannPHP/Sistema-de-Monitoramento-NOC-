@@ -158,6 +158,12 @@ class DeviceController extends Controller
             'password' => 'nullable|string|max:255',
             'enable_password' => 'nullable|string|max:255',
             'active' => 'nullable|boolean',
+            'panel_place' => ['nullable', 'in:'.implode(',', array_keys(Device::PANEL_PLACES))],
+            'panel_format' => ['nullable', 'in:'.implode(',', array_keys(Device::PANEL_FORMATS))],
+            'panel_size' => ['nullable', 'in:'.implode(',', array_keys(Device::PANEL_SIZES))],
+            'panel_order' => 'nullable|integer|between:-999,999',
+            'panel_icon' => ['nullable', 'in:'.implode(',', Device::ICONS)],
+            'alarm' => 'nullable|boolean',
             'wan_interface' => $iface,
             'wan_name' => ['nullable', 'string', 'regex:/^[^,=\x00-\x1f\x7f]{1,40}$/u'],
             'wan_capacity_mbps' => 'nullable|numeric|min:1|max:400000',
@@ -297,7 +303,9 @@ class DeviceController extends Controller
             $d->enable_password = $v['enable_password'];
         }
         $d->options = match ($v['type']) {
-            'host' => [],
+            'host' => ['panel_place' => $v['panel_place'] ?? 'blocos', 'panel_format' => $v['panel_format'] ?? 'lista',
+                'panel_size' => (int) ($v['panel_size'] ?? 2), 'panel_order' => (int) ($v['panel_order'] ?? 0),
+                'panel_icon' => $v['panel_icon'] ?? null, 'alarm' => (bool) ($v['alarm'] ?? false)],
             default => $v['type'] === 'mikrotik'
             ? ['wan_interface' => $v['wan_interface'] ?: 'ether1', 'wan_capacity_mbps' => (float) ($v['wan_capacity_mbps'] ?? 1000),
                 'olt_interface' => implode(', ', array_map(fn ($x) => $x[0] === $x[1] ? $x[1] : "{$x[0]}={$x[1]}", Device::labeled((string) ($v['olt_interface'] ?? '')))) ?: null,

@@ -29,6 +29,8 @@ class HostRunner extends Runner
         $samples = [];
         $ran = false;
 
+        // host com "Alarmar" desligado: as falhas ficam só no registro de eventos
+        $quiet = $this->device->opt('alarm', true) === false;
         foreach ($checks as $c) {
             [$last, $fails] = $this->runs[$c->id] ?? [0, 0];
             if ($now - $last < max(10, $c->interval_s)) {
@@ -42,9 +44,9 @@ class HostRunner extends Runner
             $where = trim($c->name.($c->summary() ? " ({$c->summary()})" : ''));
             $details = ['Host' => $this->device->host, 'Verificação' => $c->typeName().($c->summary() ? ' · '.$c->summary() : '')];
             $this->flag("c{$c->id}_down", $fails >= 2, 'host_falha', "{$where}: ".($r['error'] ?? 'falhou'), "{$where}: voltou ao normal",
-                $c->category, $details + ['Erro' => $r['error'] ?? '—'], $c->severity);
+                $c->category, $details + ['Erro' => $r['error'] ?? '—'], $quiet ? 'off' : $c->severity);
             $this->flag("c{$c->id}_limit", $r['limit'] !== null, 'host_limite', "{$where}: {$r['limit']}", "{$where}: dentro do limite de novo",
-                $c->category === 'link' ? 'link_cheio' : $c->category, $details, $c->severity);
+                $c->category === 'link' ? 'link_cheio' : $c->category, $details, $quiet ? 'off' : $c->severity);
 
             $state[$c->id] = ['ts' => $now, 'ok' => $r['ok'], 'fails' => $fails, 'text' => $r['text'], 'value' => $r['value'],
                 'unit' => $r['unit'], 'error' => $r['error'], 'limit' => $r['limit'], 'capacity_bps' => $r['capacity_bps'] ?? null];

@@ -156,6 +156,46 @@
     </div>
   </section>
 
+  @php($pn = $device->panel())
+  <section class="fs" data-type="host">
+    <h2>No painel <span class="hint">onde este host aparece, em que formato e se ele alarma</span></h2>
+    <div class="row">
+      <div class="field"><label for="panel_place">Onde aparece</label>
+        <select id="panel_place" name="panel_place">
+          @foreach (\App\Models\Device::PANEL_PLACES as $k => $label)<option value="{{ $k }}" @selected(old('panel_place', $pn['place']) === $k)>{{ $label }}</option>@endforeach
+        </select>
+        <small>Topo: junto dos cartões Link, Download, Upload... Quadro "Equipamentos da rede": vira um cartão "x/y OK" ao lado das portas e equipamentos da RB.</small>
+      </div>
+      <div class="field" data-panel-opt><label for="panel_format">Formato</label>
+        <select id="panel_format" name="panel_format">
+          @foreach (\App\Models\Device::PANEL_FORMATS as $k => $label)<option value="{{ $k }}" @selected(old('panel_format', $pn['format']) === $k)>{{ $label }}</option>@endforeach
+        </select>
+        <small>Gráfico usa a primeira verificação que tem valor: porta SNMP (entrada e saída, igual ao link), ping, TCP, HTTP (ms) ou valor SNMP.</small>
+      </div>
+      <div class="field" data-panel-opt><label for="panel_size">Tamanho</label>
+        <select id="panel_size" name="panel_size">
+          @foreach (\App\Models\Device::PANEL_SIZES as $k => $label)<option value="{{ $k }}" @selected((int) old('panel_size', $pn['size']) === $k)>{{ $label }}</option>@endforeach
+        </select>
+        <small>Quantos cartões de largura ele ocupa. No celular ocupa a linha toda.</small>
+      </div>
+      <div class="field"><label for="panel_order">Posição</label>
+        <input id="panel_order" name="panel_order" type="number" min="-999" max="999" value="{{ old('panel_order', $pn['order']) }}">
+        <small>Menor aparece primeiro entre os hosts do mesmo lugar (0 = ordem pelo nome).</small>
+      </div>
+      <div class="field"><label for="panel_icon">Ícone <span class="hint">opcional</span></label>
+        <select id="panel_icon" name="panel_icon">
+          <option value="">Sem ícone</option>
+          @foreach (\App\Models\Device::ICONS as $k)<option value="{{ $k }}" @selected(old('panel_icon', $pn['icon']) === $k)>{{ ucfirst($k) }}</option>@endforeach
+        </select>
+      </div>
+      <div class="field"><label>Alarmes</label>
+        <input type="hidden" name="alarm" value="0">
+        <label class="check"><input type="checkbox" name="alarm" value="1" @checked(old('alarm', $device->opt('alarm', true)))> Alarmar quando uma verificação falhar ou passar do limite</label>
+        <small>Desligado: as falhas ficam só no registro de eventos (sem alarme, e-mail ou Telegram).</small>
+      </div>
+    </div>
+  </section>
+
   <section class="fs" data-type="host">
     <h2>Verificações <span class="hint">o que o sistema confere neste host, cada uma no seu intervalo</span></h2>
     <div id="checks">
@@ -230,6 +270,10 @@
   }
   type.addEventListener("change", sync);
   sync();
+  // "Não mostrar" e quadro de equipamentos não usam formato nem tamanho
+  const place = document.getElementById("panel_place");
+  const syncPlace = () => document.querySelectorAll("[data-panel-opt]").forEach((el) => (el.style.display = ["oculto", "equipamentos"].includes(place.value) ? "none" : ""));
+  place?.addEventListener("change", syncPlace); if (place) syncPlace();
 
   // listas Nome=valor (portas e equipamentos) editadas linha a linha; o campo escondido guarda "Nome=valor, ..."
   // o ícone de cada linha vai em item_icons (JSON): "p:<interface>" / "e:<ip>" => código do ícone

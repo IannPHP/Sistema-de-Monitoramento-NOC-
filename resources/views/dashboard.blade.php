@@ -181,6 +181,7 @@
       <div class="chart" id="c-rb"></div>
     </div>
   </section>
+  <section class="tiles others" id="others-end" hidden></section>
 </main>
 <footer>Monitoramento 24h por <img src="/noc/brand/codexbox-branco.png" alt="CODEXBOX"></footer>
 

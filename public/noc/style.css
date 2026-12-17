@@ -145,7 +145,6 @@ footer img { height: 26px; vertical-align: middle; opacity: .8; margin-left: 4px
 .devsel select { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 7px 10px; font: inherit; font-weight: 600; max-width: 220px; }
 .devsel select:focus { outline: none; border-color: var(--brand); }
 .tiles.others { margin-top: 14px; }
-.tile.host { grid-column: span 2; }
 .tile .checks { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; }
 .tile .checks li { display: grid; grid-template-columns: 10px auto 1fr; gap: 8px; align-items: center; }
 .tile .checks .d { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
@@ -154,7 +153,6 @@ footer img { height: 26px; vertical-align: middle; opacity: .8; margin-left: 4px
 .tile .checks .down .d { background: var(--crit); }
 .tile .checks .down .v { color: #ff9c9d; }
 .tile .checks .v { color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 700px) { .tile.host { grid-column: auto; } }
 .banner-link { margin-left: 8px; color: #ffb3b3; font-weight: 700; white-space: nowrap; }
 .banner-link:hover { color: #fff; }
 /* Classes de alarme (como no Zabbix): Atenção, Crítico, Desastre */
@@ -399,3 +397,20 @@ body.no-olt #rbpanel { grid-column: span 12; }
 .lgt table { flex: 1; font-size: 11px; }
 .lgt th, .lgt td { padding: 2px 6px; }
 .lgt td:first-child { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* hosts no painel: tamanho em cartões (Administração → host → No painel) */
+.htile.sz-1 { grid-column: span 1; } .htile.sz-2 { grid-column: span 2; } .htile.sz-3 { grid-column: span 3; } .htile.sz-4 { grid-column: 1 / -1; }
+.htile .hip { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.htile .label .eqico, .htile .hn .eqico, .eqh .eqico { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
+.htile.fmt-quadrado .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 4px; }
+.htile.fmt-grafico { padding: 10px 12px; }
+.htile .hh { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; min-width: 0; }
+.htile .hn { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* abaixo do topo e no fim do painel: 12 colunas (pequeno = 1/4, médio = metade, grande = 3/4, linha inteira) */
+.tiles.others { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.tiles.others .htile.sz-1 { grid-column: span 3; } .tiles.others .htile.sz-2 { grid-column: span 6; } .tiles.others .htile.sz-3 { grid-column: span 9; } .tiles.others .htile.sz-4 { grid-column: 1 / -1; }
+@media (max-width: 1100px) { .htile.sz-3, .tiles.others .htile.sz-3 { grid-column: 1 / -1; } .tiles.others .htile.sz-1 { grid-column: span 6; } }
+@media (max-width: 760px) { .tiles .htile.sz-2, .tiles .htile.sz-3, .tiles .htile.sz-4, .tiles.others .htile { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .tiles.others .htile.sz-1, .tiles.others .htile.sz-2, .tiles.others .htile.sz-3, .tiles.others .htile.sz-4 { grid-column: 1 / -1; } }
+.htile .label { flex-wrap: wrap; gap: 2px 6px; }
+.htile .label .hip { font-size: 11px; white-space: nowrap; }

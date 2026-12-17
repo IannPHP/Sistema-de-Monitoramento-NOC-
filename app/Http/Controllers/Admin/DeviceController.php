@@ -159,6 +159,7 @@ class DeviceController extends Controller
             'enable_password' => 'nullable|string|max:255',
             'active' => 'nullable|boolean',
             'wan_interface' => $iface,
+            'wan_name' => ['nullable', 'string', 'regex:/^[^,=\x00-\x1f\x7f]{1,40}$/u'],
             'wan_capacity_mbps' => 'nullable|numeric|min:1|max:400000',
             'olt_interface' => ['nullable', 'string', 'max:200', function ($attr, $val, $fail) {
                 foreach (Device::labeled((string) $val) as [$label, $i]) {
@@ -202,7 +203,7 @@ class DeviceController extends Controller
             }],
             'item_icons' => ['nullable', 'string', 'max:6000', function ($attr, $val, $fail) {
                 $map = json_decode((string) $val, true);
-                if (! is_array($map) || count($map) > Device::EQUIP_MAX + Device::PORT_MAX + Device::LINK_MAX
+                if (! is_array($map) || count($map) > Device::EQUIP_MAX + Device::PORT_MAX + Device::LINK_MAX + 1
                     || array_filter($map, fn ($i, $k) => ! is_string($k) || mb_strlen($k) > 70 || ! in_array($i, Device::ICONS, true), ARRAY_FILTER_USE_BOTH)) {
                     $fail('Ícone inválido.');
                 }
@@ -280,6 +281,7 @@ class DeviceController extends Controller
         ], [
             'olt_ping_ip.ipv4' => 'Use o IP de gerência da OLT (ex.: 192.168.0.88).',
             'host.regex' => 'Use só o IP ou nome do host (ex.: 192.168.0.1), sem http:// nem espaços.',
+            'wan_name.regex' => 'Nome do link principal: até 40 caracteres, sem vírgula nem sinal de igual.',
             'wan_interface.regex' => 'Nome de interface inválido: copie o nome como aparece na RB, sem aspas (ex.: ether2, "ether1 | LINK WEB").',
             'ppp_ignore.regex' => 'Use só os logins separados por vírgula (ex.: poplink).',
         ]);
@@ -304,6 +306,7 @@ class DeviceController extends Controller
                 'equip_targets' => implode(', ', array_map(fn ($x) => $x[0] === $x[1] ? $x[1] : "{$x[0]}={$x[1]}", Device::labeled((string) ($v['equip_targets'] ?? '')))) ?: null,
                 'port_targets' => implode(', ', array_map(fn ($x) => "{$x[0]}={$x[1]}", Device::labeled((string) ($v['port_targets'] ?? '')))) ?: null,
                 'wan_ping' => trim((string) ($v['wan_ping'] ?? '')) ?: null,
+                'wan_name' => trim((string) ($v['wan_name'] ?? '')) ?: null,
                 'link_ping' => array_filter((array) json_decode((string) ($v['link_ping'] ?? ''), true), fn ($t) => trim((string) $t) !== '') ?: null,
                 'extra_links' => implode(', ', array_map(fn ($x) => "{$x[0]}={$x[1]}", Device::labeled((string) ($v['extra_links'] ?? '')))) ?: null,
                 'item_icons' => json_decode((string) ($v['item_icons'] ?? ''), true) ?: null,

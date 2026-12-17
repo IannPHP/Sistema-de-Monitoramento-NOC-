@@ -4,7 +4,7 @@
 .adm-nav a:hover { color: var(--text); }
 .adm-nav a.on { background: var(--brand-dark); color: #fff; }
 .who { color: var(--muted); font-size: 13px; }
-main.adm { max-width: 1200px; }
+main.adm { max-width: none; }
 .adm h1 { font-size: 20px; margin: 4px 0 0; display: flex; align-items: center; gap: 12px; }
 .adm h1 .right { margin-left: auto; }
 .adm p.lead { color: var(--muted); margin: 4px 0 0; }
@@ -154,3 +154,8 @@ table.rules .c, table.rules th.c { text-align: center; }
 
 .pairs[data-kind=l] .pair { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
 @media (max-width: 760px) { .pairs[data-kind=l] .pair { grid-template-columns: 40px minmax(0, 1fr) auto; } .pairs[data-kind=l] .pair .lp { grid-column: 2 / 3; } }
+
+/* link principal na mesma lista dos links extras */
+.pair.main { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto; margin-bottom: 10px; }
+.pair.main .mtag { align-self: center; font-size: 11px; font-weight: 700; color: var(--brand, #3b70a2); background: rgba(59,112,162,.15); border-radius: 999px; padding: 3px 10px; text-transform: uppercase; letter-spacing: .5px; }
+@media (max-width: 760px) { .pair.main { grid-template-columns: 40px minmax(0, 1fr) auto; } .pair.main .lp { grid-column: 2 / 3; } .pair.main .mtag { grid-row: 1; grid-column: 3; } }

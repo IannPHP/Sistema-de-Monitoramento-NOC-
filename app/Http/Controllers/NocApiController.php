@@ -102,6 +102,8 @@ class NocApiController extends Controller
             $lping = $lping ?: [];
             $out['wan'] = [
                 'interface' => $rbDev->opt('wan_interface', 'ether1'),
+                'label' => $rbDev->opt('wan_name'),
+                'icon' => $rbDev->mikrotikConfig()['icons']['l:'.$rbDev->opt('wan_interface', 'ether1')] ?? null,
                 'up' => $rb && ! $stale ? (bool) ($rb['wan_up'] ?? false) : null,
                 'link_rate' => $rb['link_rate'] ?? null,
                 'pppoe' => $stale ? null : ($rb['wan_pppoe'] ?? null),

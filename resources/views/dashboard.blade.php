@@ -36,23 +36,26 @@
 
   <section class="tiles" id="tiles">
     <div class="tile wt" id="tile-link">
-      <div class="label">Link <span id="wanif">ether1</span></div>
+      <div class="label"><span id="wanpre">Link </span><span id="wanif">ether1</span></div>
       <div><span class="status unk" id="wanstatus">—</span></div>
       <div class="sub" id="wanlink">—</div>
     </div>
-    <div class="tile wt">
+    <div class="tile wt" id="tile-dn">
       <div class="label"><span class="sw" style="background:var(--down)"></span>Download agora</div>
+      <div class="xn" data-xn hidden></div>
       <div class="value num" id="rx">—</div>
       <div class="meter"><i id="rxbar" style="width:0"></i></div>
       <div class="sub" id="rxpct">— da capacidade</div>
     </div>
-    <div class="tile wt">
+    <div class="tile wt" id="tile-up">
       <div class="label"><span class="sw" style="background:var(--up)"></span>Upload agora</div>
+      <div class="xn" data-xn hidden></div>
       <div class="value num" id="tx">—</div>
       <div class="sub" id="peak">Pico hoje: —</div>
     </div>
-    <div class="tile wt">
+    <div class="tile wt" id="tile-today">
       <div class="label">Consumo hoje</div>
+      <div class="xn" data-xn hidden></div>
       <div class="value num" id="today">—</div>
       <div class="sub" id="todaysub">↓ — · ↑ —</div>
     </div>

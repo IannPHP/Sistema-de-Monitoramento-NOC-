@@ -384,25 +384,13 @@ body.no-olt #rbpanel { grid-column: span 12; }
 .panel h2 .scl button.on { color: var(--text); border-color: var(--brand, #3b70a2); background: rgba(59,112,162,.15); }
 
 
-/* um cartão por link no topo (quando há links extras): mesmo padrão para todos */
-.tiles > .tile[hidden] { display: none; }
-.tile.ltile { display: flex; flex-direction: column; gap: 8px; border-left: 3px solid #22c55e; }
-.tile.ltile.down { border-left-color: #e45959; }
-.tile.ltile.unk { border-left-color: var(--muted); }
-.lt-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.lt-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
-.lt-n .eqico { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
-.lt-v { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.lt-v span { display: block; font-size: 11px; color: var(--muted); }
-.lt-v b { font-size: 22px; font-weight: 700; letter-spacing: -.3px; white-space: nowrap; }
-.lt-v div:first-child b { color: var(--down); } .lt-v div:last-child b { color: var(--up); }
-.lt-v b small { font-size: 12px; font-weight: 600; margin-left: 3px; opacity: .8; }
-.ltile.down .lt-v b { color: var(--muted); }
-.lt-f { display: flex; gap: 8px; justify-content: space-between; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 7px; min-width: 0; }
-.lt-f b { color: var(--text); font-weight: 600; }
-.lt-s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.tile.ltile .xst { flex: none; }
-@media (max-width: 760px) { .tiles:not(.others) .tile.ltile { grid-column: 1 / -1; display: flex; align-items: stretch; } .tiles:not(.others) .tile.ltile > div { grid-column: auto; grid-row: auto; } .lt-v b { font-size: 20px; } }
+/* links extras dentro dos cartões do topo: o mesmo conteúdo repetido para cada link, com o nome */
+.tile .xn { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.tile .xn .eqico, .tile .label .eqico { width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; }
+.tile .xb { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; min-width: 0; }
+.tile .xb .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .xb.down .value { color: var(--muted); }
+@media (max-width: 760px) { .tiles:not(.others) .tile:first-child .xb { grid-column: 1 / -1; } }
 
 /* todos os gráficos no padrão compacto: painel enxuto e tabela Mín/Máx/Atual embaixo */
 .panel:has(> .chart) { padding: 10px 12px; }

@@ -328,27 +328,26 @@
       $("xl-pp-" + l.key).textContent = [l.pppoe && pppoeTxt(l.pppoe), l.ping && lpTxt(l.ping)].filter(Boolean).join(" · ") || "link extra · entrada e saída da interface";
     });
   }
-  // cartões do topo: com links extras, um cartão por link no mesmo padrão (status, download, upload e consumo de hoje)
-  // no lugar dos cartões Link / Download / Upload / Consumo hoje do link principal
+  // cartões do topo: com links extras, cada cartão (Link, Download, Upload, Consumo hoje) repete o mesmo
+  // conteúdo para cada link, um embaixo do outro, com o nome do link
   function renderLinkTiles(w, list) {
     const multi = list.length > 0;
-    document.querySelectorAll("#tiles > .wt").forEach((el) => (el.hidden = multi));
-    document.querySelectorAll("#tiles > .ltile").forEach((el) => el.remove());
-    if (!multi) return;
-    const main = { label: w.interface || "Link principal", sub: w.pppoe ? pppoeTxt(w.pppoe) : w.link_rate ? `Negociado em ${w.link_rate}` : "",
-      running: w.up, rx_bps: w.rx_bps, tx_bps: w.tx_bps, today_rx_bytes: w.today_rx_bytes, today_tx_bytes: w.today_tx_bytes };
-    const html = [main].concat(list).map((l, i) => {
-      const st = l.running === false ? "down" : l.running == null ? "unk" : "ok";
-      const off = l.running === false;
-      const today = l.today_rx_bytes == null ? "—" : bytes((l.today_rx_bytes || 0) + (l.today_tx_bytes || 0));
-      const sub = i ? (l.pppoe ? pppoeTxt(l.pppoe) : l.interface) : main.sub;
-      return `<div class="tile ltile ${st}">
-        <div class="lt-h"><span class="lt-n" title="${esc(l.label)}">${l.icon && window.nocIcon ? nocIcon(l.icon) : ""}${esc(l.label)}</span><span class="xst ${st}">${off ? "DOWN" : st === "unk" ? "sem leitura" : "UP"}</span></div>
-        <div class="lt-v"><div><span>↓ Download</span><b class="num">${off ? "—" : bps(l.rx_bps, true)}</b></div><div><span>↑ Upload</span><b class="num">${off ? "—" : bps(l.tx_bps, true)}</b></div></div>
-        <div class="lt-f"><span>Hoje <b>${today}</b></span>${sub ? `<span class="lt-s" title="${esc(sub)}">${esc(sub)}</span>` : ""}</div>
-      </div>`;
-    }).join("");
-    $("tiles").insertAdjacentHTML("afterbegin", html);
+    const nm = (l) => `${l.icon && window.nocIcon ? nocIcon(l.icon) : ""}${esc(l.label || l.interface || "")}`;
+    document.querySelectorAll("#tiles [data-xn]").forEach((el) => { el.hidden = !multi; el.innerHTML = multi ? nm(w) : ""; });
+    const st = (r) => (r === false ? "down" : r == null ? "unk" : "ok");
+    const blocks = {
+      "tile-link": (l) => `<div class="label">${l.label ? "" : "Link "}${nm(l)}</div><div><span class="status ${st(l.running)}">${l.running === false ? "DOWN" : l.running == null ? "Sem dados" : "UP"}</span></div>
+        <div class="sub">${esc([l.pppoe && pppoeTxt(l.pppoe), l.ping && lpTxt(l.ping), l.interface].filter(Boolean).join(" · "))}</div>`,
+      "tile-dn": (l) => `<div class="xn">${nm(l)}</div><div class="value num">${l.running === false ? "—" : bps(l.rx_bps, true)}</div><div class="sub">${esc(l.interface)}</div>`,
+      "tile-up": (l) => `<div class="xn">${nm(l)}</div><div class="value num">${l.running === false ? "—" : bps(l.tx_bps, true)}</div><div class="sub">${esc(l.interface)}</div>`,
+      "tile-today": (l) => `<div class="xn">${nm(l)}</div><div class="value num">${l.today_rx_bytes == null ? "—" : bytes((l.today_rx_bytes || 0) + (l.today_tx_bytes || 0), true)}</div>
+        <div class="sub">↓ ${bytes(l.today_rx_bytes)} · ↑ ${bytes(l.today_tx_bytes)}</div>`,
+    };
+    Object.entries(blocks).forEach(([id, f]) => {
+      const tile = $(id);
+      tile.querySelectorAll(".xb").forEach((el) => el.remove());
+      tile.insertAdjacentHTML("beforeend", list.map((l) => `<div class="xb ${st(l.running)}">${f(l)}</div>`).join(""));
+    });
   }
   async function loadLinkSeries() {
     await Promise.all(linkKeys.map(async (k) => {
@@ -457,7 +456,9 @@
     $("weaklimit").textContent = weakDbm;
 
     const w = o.wan || {};
-    $("wanif").textContent = w.interface || ""; $("wanif2").textContent = w.interface || "";
+    $("wanpre").hidden = !!w.label;
+    $("wanif").innerHTML = `${w.icon && window.nocIcon ? nocIcon(w.icon) : ""}${esc(w.label || w.interface || "")}`;
+    $("wanif2").textContent = w.label ? `${w.label} · ${w.interface}` : w.interface || "";
     setStatus($("wanstatus"), w.up, w.up == null ? "Sem dados" : w.up ? "UP" : "DOWN");
     $("wanlink").textContent = [w.pppoe ? pppoeTxt(w.pppoe) : w.link_rate && `Negociado em ${w.link_rate}`, w.capacity_bps && `Contratado ${bps(w.capacity_bps)}`, w.ping && lpTxt(w.ping)].filter(Boolean).join(" · ") || "—";
     $("rx").innerHTML = bps(w.rx_bps, true);

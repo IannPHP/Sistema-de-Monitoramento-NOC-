@@ -356,7 +356,7 @@
   }
 
   // ---- tabela PPPoE (online e offline)
-  let sessions = [], offline = [], sortKey = "down_bps", sortDir = -1, showAll = false, pppState = "online";
+  let sessions = [], offline = [], sortKey = "down_bps", sortDir = -1, showAll = false, pppState = "todos", pppFirst = "online";
   document.querySelectorAll("th[data-k]").forEach((th) => {
     th.onclick = () => {
       const k = th.dataset.k;
@@ -375,6 +375,8 @@
       renderSessions();
     };
   });
+  // em "Todos": online primeiro ou offline primeiro (dentro de cada grupo vale a coluna escolhida)
+  $("pppfirst").onchange = () => { pppFirst = $("pppfirst").value; renderSessions(); };
   $("q").oninput = renderSessions;
   $("more").onclick = () => { showAll = !showAll; renderSessions(); };
 
@@ -386,6 +388,8 @@
     let rows = pppState === "online" ? on : pppState === "offline" ? off : on.concat(off);
     rows = rows.filter((s) => !q || [s.user, s.address, s.mac].some((v) => String(v || "").toLowerCase().includes(q)));
     rows.sort((a, b) => {
+      if (a.online !== b.online) return (b.online - a.online) * (pppFirst === "online" ? 1 : -1);
+      if (!a.online && ["down_bps", "up_bps", "today_down_bytes"].includes(sortKey)) return a.uptime_s - b.uptime_s;
       const x = a[sortKey], y = b[sortKey];
       if (x == null) return 1; if (y == null) return -1;
       return (typeof x === "string" ? x.localeCompare(y) : x - y) * sortDir;
@@ -407,6 +411,7 @@
       <td class="r muted" colspan="3">última vez ${fullFmt.format(s.last_seen * 1000)}</td></tr>`).join("") ||
       `<tr><td colspan="8" class="empty">${pppState === "offline" && !q ? "Nenhum cliente offline" : "Nenhum cliente encontrado"}</td></tr>`;
     $("pppoecount").textContent = q ? `${total} encontrados` : `${sessions.length} online · ${offline.length} offline`;
+    $("pppfirst").hidden = pppState !== "todos";
     $("more").style.display = total > 50 ? "" : "none";
     $("more").textContent = showAll ? "Mostrar só os 50 primeiros" : `Mostrar todos (${total})`;
   }

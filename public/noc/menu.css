@@ -72,6 +72,7 @@ html.menu-mini .sm-badge { position: absolute; top: 2px; right: 4px; min-width: 
 /* celular: o botão do menu fica no topo, dentro da faixa do cabeçalho */
 @media (max-width: 860px) {
   .menu-open { top: 10px; bottom: auto; width: 40px; height: 40px; border-radius: 10px; }
-  body > header, .rep-head { padding-left: 62px !important; min-height: 60px; }
+  body > header, .rep-head { padding-left: 62px !important; min-height: 56px; }
+  .menu-open { top: 8px; }
 }
 @media print { body > header, .rep-head { padding-left: 0 !important; } }

@@ -215,3 +215,20 @@ tr.offrow td:nth-child(2) { color: var(--text); }
   body > header .devsel select { flex: 1; max-width: none; }
 }
 @media (max-width: 380px) { body > header .live .hora { display: none; } }
+.minisel { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 12.5px; }
+/* celular: topo e cartões mais compactos, para o link principal e o tráfego aparecerem sem rolar */
+@media (max-width: 760px) {
+  body > header { padding-top: 8px; padding-bottom: 8px; min-height: 0; }
+  body > header .ranges { margin-top: 2px; }
+  main { padding-top: 10px; }
+  .tiles:not(.others) { gap: 8px; }
+  .tile { padding: 10px 12px; }
+  .tile .value { font-size: 22px; }
+  .tiles:not(.others) .tile:first-child { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; }
+  .tiles:not(.others) .tile:first-child .label { grid-column: 1; }
+  .tiles:not(.others) .tile:first-child > div:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; }
+  .tiles:not(.others) .tile:first-child .sub { grid-column: 1; }
+  .tiles:not(.others) .tile:first-child .status { font-size: 20px; }
+  .panel h2 .tools { width: 100%; }
+  .panel h2 .tools input[type=search] { flex: 1; min-width: 0; }
+}

@@ -118,7 +118,8 @@
 
     <div class="panel span-8">
       <h2>Clientes PPPoE <span class="hint" id="pppoecount"></span>
-        <span class="tools right"><span class="ranges small" id="pppstate"><button data-s="online" class="on">Online</button><button data-s="offline">Offline</button><button data-s="todos">Todos</button></span>
+        <span class="tools right"><span class="ranges small" id="pppstate"><button data-s="todos" class="on">Todos</button><button data-s="online">Online</button><button data-s="offline">Offline</button></span>
+        <select id="pppfirst" class="minisel" aria-label="Ordem"><option value="online">Online primeiro</option><option value="offline">Offline primeiro</option></select>
         <input type="search" id="q" placeholder="Buscar usuário, IP ou MAC"></span></h2>
       <div class="tablewrap">
         <table>

@@ -70,9 +70,18 @@ class MikrotikSsh
      * Intervalo de 150 ms e no máximo 40 pings por coleta somando os destinos
      * (6 destinos = 6 pings cada, uns 6 segundos no total).
      */
+    /** Pings que saem pela interface de cada link (resultado com a chave L0, L1...). */
+    public const LINK_PING_COUNT = 4;
+
     private function pingLines(): array
     {
         $out = [];
+        foreach ($this->cfg['link_ping'] ?? [] as [$key, $iface, $t]) {
+            $t = self::safeTarget($t);
+            $via = 'interface='.self::quoteName($iface);
+            $out[] = ':do {:foreach p in=[/ping '.$t.' '.$via.' count='.self::LINK_PING_COUNT.' interval=150ms as-value] do={:put ("PING|'.$key.'|".($p->"time")."|".($p->"status"))}}'
+                .' on-error={:put "PINGE|'.$key.'"}';
+        }
         foreach ([[$this->pingAll(), $this->pingCount()], [$this->equipTargets(), self::EQUIP_COUNT]] as [$targets, $n]) {
             foreach ($targets as $t) {
                 $out[] = $this->pingLine($t, $n);
@@ -226,7 +235,7 @@ class MikrotikSsh
             throw new RuntimeException('Login SSH na RB recusado (usuário ou senha)');
         }
         // equipamento desligado faz o ping esperar: mais tempo quando há muitos equipamentos
-        $ssh->setTimeout(30 + 2 * count($this->equipTargets()));
+        $ssh->setTimeout(30 + 2 * count($this->equipTargets()) + 2 * count($this->cfg['link_ping'] ?? []));
         $this->ssh = $ssh;
     }
 
@@ -460,6 +469,12 @@ class MikrotikSsh
         $ping = array_intersect_key($all, array_flip($this->cfg['ping_targets'] ?? []));
         $oltPing = ! empty($this->cfg['olt_ping_ip']) ? ($all[$this->cfg['olt_ping_ip']] ?? null) : null;
         $all += self::pingResults($d['ping'], $this->equipTargets(), self::EQUIP_COUNT);
+        // ping pela interface de cada link: por chave L0 (principal), L1.. (extras)
+        $linkPing = [];
+        $lp = self::pingResults($d['ping'], array_column($this->cfg['link_ping'] ?? [], 0), self::LINK_PING_COUNT);
+        foreach ($this->cfg['link_ping'] ?? [] as [$key, $iface, $t]) {
+            $linkPing[$key] = ['interface' => $iface, 'target' => $t] + $lp[$key];
+        }
         $equip = [];
         foreach ($this->cfg['equip_list'] ?? [] as [$label, $ip]) {
             $range = str_contains($ip, '/');
@@ -492,6 +507,6 @@ class MikrotikSsh
             'interfaces' => array_slice(array_values(array_filter(array_keys($d['ifaces']), fn ($n) => ! str_starts_with($n, '<'))), 0, 80),
         ];
 
-        return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions, 'dt' => $dt, 'ping' => $ping, 'olt_ping' => $oltPing, 'equip' => $equip, 'ports' => $ports, 'links' => $links];
+        return ['samples' => $samples, 'info' => $info, 'sessions' => $sessions, 'dt' => $dt, 'ping' => $ping, 'olt_ping' => $oltPing, 'equip' => $equip, 'ports' => $ports, 'links' => $links, 'link_ping' => $linkPing];
     }
 }

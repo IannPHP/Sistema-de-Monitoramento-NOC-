@@ -98,11 +98,14 @@ class NocApiController extends Controller
 
             $out['age'] = $rbTs ? $now - $rbTs : null;
             $out['rb'] = $rb;
+            [, $lping] = Store::getState($k('link_ping'));
+            $lping = $lping ?: [];
             $out['wan'] = [
                 'interface' => $rbDev->opt('wan_interface', 'ether1'),
                 'up' => $rb && ! $stale ? (bool) ($rb['wan_up'] ?? false) : null,
                 'link_rate' => $rb['link_rate'] ?? null,
                 'pppoe' => $stale ? null : ($rb['wan_pppoe'] ?? null),
+                'ping' => $stale ? null : ($lping['L0'] ?? null),
                 'capacity_bps' => (float) $rbDev->opt('wan_capacity_mbps', 1000) * 1e6,
                 'rx_bps' => $v('wan.rx_bps'), 'tx_bps' => $v('wan.tx_bps'),
                 'today_rx_bytes' => $sum[$k('wan.rx_bytes')][$today] ?? null,
@@ -130,8 +133,10 @@ class NocApiController extends Controller
             $out['ports'] = $stale ? [] : array_values(array_map(fn ($p) => ['label' => $plabels[$p['interface']], 'icon' => $icons['p:'.$p['interface']] ?? null] + $p,
                 array_filter($ports ?: [], fn ($p) => isset($plabels[$p['interface']]))));
             [, $links] = Store::getState($k('links'));
+            $lpByIface = array_column(array_values($lping), null, 'interface');
             $llabels = array_column($rbDev->mikrotikConfig()['link_list'], 0, 1);
             $out['links'] = array_values(array_map(fn ($l) => ['label' => $llabels[$l['interface']], 'icon' => $icons['l:'.$l['interface']] ?? null,
+                'ping' => $stale ? null : ($lpByIface[$l['interface']] ?? null),
                 'running' => $stale ? null : $l['running']] + $l,
                 array_filter($links ?: [], fn ($l) => isset($llabels[$l['interface']]))));
             $out['interfaces'] = $rb['interfaces'] ?? [];

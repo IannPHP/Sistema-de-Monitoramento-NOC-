@@ -60,6 +60,10 @@
         <input id="wan_interface" name="wan_interface" value="{{ $o('wan_interface', 'ether1') }}" placeholder="ether2">
         <small>Nome exato na RB. Pode ser o PPPoE client (ex.: pppoe-out1). Use "Testar" para ver as interfaces com mais tráfego.</small>
       </div>
+      <div class="field"><label for="wan_ping">Ping pelo link principal <span class="hint">opcional</span></label>
+        <input id="wan_ping" name="wan_ping" value="{{ $o('wan_ping') }}" placeholder="Ex.: 8.8.8.8">
+        <small>A RB pinga saindo pela interface do link. Alarma "Link sem ping" se o link estiver UP mas sem tráfego (2 coletas sem resposta).</small>
+      </div>
       <div class="field"><label for="wan_capacity_mbps">Capacidade contratada (Mbps)</label>
         <input id="wan_capacity_mbps" name="wan_capacity_mbps" type="number" min="1" step="any" value="{{ $o('wan_capacity_mbps', 1000) }}">
       </div>
@@ -104,9 +108,10 @@
   <section class="fs" data-type="mikrotik">
     <h2>Links extras <span class="hint">backup, LAN, SFP... cada um ganha um gráfico igual ao do link principal · até {{ \App\Models\Device::LINK_MAX }}</span></h2>
     <input type="hidden" name="extra_links" id="extra_links" value="{{ old('extra_links', $o('extra_links')) }}">
+    <input type="hidden" name="link_ping" id="link_ping" value="{{ old('link_ping', json_encode($device->opt('link_ping') ?: new \stdClass)) }}">
     <div class="pairs" data-kind="l" data-pairs="extra_links" data-a="Nome (ex.: Link BKP)" data-b="Interface na RB (ex.: sfp1)" data-list="rbIfaces" data-max="{{ \App\Models\Device::LINK_MAX }}"></div>
     <button type="button" class="btn sec sm" data-pair-add="extra_links">+ Adicionar link</button>
-    <small class="pairs-help">O link principal continua no campo "Interface do link (WAN)" acima. Pode ser um PPPoE: o PPPoE client da RB (ex.: pppoe-out1) mostra também o status, o tempo conectado e o IP; um cliente do PPPoE server entra como &lt;pppoe-login&gt; e fica DOWN quando a sessão cai. No gráfico de cada link extra, entrada = o que chega pela interface e saída = o que sai. Alarma ("Link extra caiu") assim que a interface fica sem link.</small>
+    <small class="pairs-help">O link principal continua no campo "Interface do link (WAN)" acima. Pode ser um PPPoE: o PPPoE client da RB (ex.: pppoe-out1) mostra também o status, o tempo conectado e o IP; um cliente do PPPoE server entra como &lt;pppoe-login&gt; e fica DOWN quando a sessão cai. No gráfico de cada link extra, entrada = o que chega pela interface e saída = o que sai. Alarma ("Link extra caiu") assim que a interface fica sem link. Com um destino no campo "Ping" (ex.: 8.8.8.8), a RB pinga saindo por esse link e alarma "Link sem ping" quando ele está UP mas não passa tráfego.</small>
   </section>
 
   <section class="fs" data-type="mikrotik">
@@ -241,6 +246,8 @@
     });
     iconsInput.value = JSON.stringify(map);
   };
+  let linkPing = {};
+  try { linkPing = JSON.parse(document.getElementById("link_ping")?.value || "{}") || {}; } catch (e) { linkPing = {}; }
   let icons = {};
   try { icons = JSON.parse(iconsInput.value || "{}") || {}; } catch (e) { icons = {}; }
   const paintIcon = (r) => {
@@ -270,13 +277,22 @@
         return b ? (a ? `${a}=${b}` : b) : "";
       }).filter(Boolean).join(", ");
       saveIcons();
+      if (box.dataset.kind === "l") {
+        const map = {};
+        box.querySelectorAll(".pair").forEach((r) => {
+          const [, b, c] = [...r.querySelectorAll("input")].map((i) => i.value.trim());
+          if (b && c) map[b.replace(/[,=]/g, " ").trim()] = c;
+        });
+        document.getElementById("link_ping").value = JSON.stringify(map);
+      }
     };
     const add = (a = "", b = "") => {
       if (box.children.length >= max) return;
       const r = document.createElement("div");
       r.className = "pair";
       r.dataset.icon = icons[box.dataset.kind + ":" + b] || "";
-      r.innerHTML = `<button type="button" class="icobtn"></button><input placeholder="${box.dataset.a}" maxlength="40"><input placeholder="${box.dataset.b}" ${box.dataset.list ? `list="${box.dataset.list}"` : ""} maxlength="60"><button type="button" class="btn danger sm" title="Remover">✕</button>`;
+      r.innerHTML = `<button type="button" class="icobtn"></button><input placeholder="${box.dataset.a}" maxlength="40"><input placeholder="${box.dataset.b}" ${box.dataset.list ? `list="${box.dataset.list}"` : ""} maxlength="60">${box.dataset.kind === "l" ? `<input class="lp" placeholder="Ping por este link (opcional, ex.: 8.8.8.8)" maxlength="120">` : ""}<button type="button" class="btn danger sm" title="Remover">✕</button>`;
+      if (box.dataset.kind === "l") r.querySelector(".lp").value = linkPing[b] || "";
       const [ia, ib] = r.querySelectorAll("input");
       ia.value = a; ib.value = b;
       paintIcon(r);

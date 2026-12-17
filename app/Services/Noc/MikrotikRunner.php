@@ -97,6 +97,7 @@ class MikrotikRunner extends Runner
         $samples += $this->equip($r['equip'] ?? [], $now);
         $this->ports($r['ports'] ?? [], $now);
         $this->links($r['links'] ?? [], $now);
+        $samples += $this->linkPing($r['link_ping'] ?? [], $cfg, $now);
         $this->usage($r, $now);
         Store::setState($this->key('rb'), $info, $now);
         $this->write($now, $samples);
@@ -304,6 +305,51 @@ class MikrotikRunner extends Runner
             }
         }
         Store::setState($this->key('links'), $list, $now);
+    }
+
+    /** coletas seguidas ruins (+) ou boas (-) do ping de cada link */
+    private array $linkPingHits = [];
+
+    /**
+     * Ping que sai pela interface do link (ex.: 8.8.8.8 pelo PPPoE): o link pode estar UP e não passar tráfego.
+     * Sem resposta em 2 coletas = "Link sem ping"; perda acima do limite da RB em 2 coletas = perda no link.
+     */
+    private function linkPing(array $results, array $cfg, int $now): array
+    {
+        $samples = [];
+        $names = [(string) $cfg['wan_interface'] => 'principal'] + array_column($cfg['link_list'], 0, 1);
+        $seen = [];
+        foreach ($results as $key => $p) {
+            $k = MikrotikSsh::metricKey($p['interface']);
+            $seen[] = $k;
+            $samples["lping.{$k}.loss"] = $p['loss'];
+            $samples["lping.{$k}.rtt"] = $p['rtt'];
+            if ($p['error'] !== null || $p['loss'] === null) {
+                continue;
+            }
+            $h = $this->linkPingHits[$k] ?? ['dead' => 0, 'loss' => 0];
+            foreach (['dead' => $p['loss'] >= 100, 'loss' => $p['loss'] >= $cfg['ping_loss_pct'] && $p['loss'] < 100] as $m => $bad) {
+                $h[$m] = $bad ? min(10, max(1, $h[$m] + 1)) : max(-10, min(-1, $h[$m] - 1));
+            }
+            $this->linkPingHits[$k] = $h;
+            $name = 'Link '.($names[$p['interface']] ?? $p['interface'])." ({$p['interface']})";
+            $loss = str_replace('.', ',', (string) $p['loss']).'%';
+            $details = ['Link' => $p['interface'], 'Destino' => $p['target'], 'Perda' => $loss,
+                'Latência média' => $p['rtt'] === null ? '—' : number_format($p['rtt'], 1, ',', '').' ms'];
+            $on = fn ($f, $c) => ($this->flags[$f]['active'] ?? false) ? $c > -2 : $c >= 2;
+            $this->flag("lping_dead_{$k}", $on("lping_dead_{$k}", $h['dead']), 'link_sem_ping',
+                "{$name}: sem resposta ao ping para {$p['target']} (link sem tráfego)", "{$name}: voltou a responder ao ping ({$p['target']})", 'link', $details);
+            $this->flag("lping_loss_{$k}", $on("lping_loss_{$k}", $h['loss']), 'rb_ping_perda',
+                "{$name}: perda de pacotes de {$loss} no ping para {$p['target']}", "{$name}: perda de pacotes normalizada ({$loss})", 'link', $details);
+        }
+        foreach ($this->flags as $fk => $f) {
+            if ($f['active'] && preg_match('/^lping_(dead|loss)_(.+)$/', $fk, $m) && ! in_array($m[2], $seen, true)) {
+                $this->flag($fk, false, $f['rule'], '', 'Ping do link desligado', 'link');
+            }
+        }
+        Store::setState($this->key('link_ping'), $results, $now);
+
+        return $samples;
     }
 
     /** coletas seguidas sem resposta, por equipamento da rede */

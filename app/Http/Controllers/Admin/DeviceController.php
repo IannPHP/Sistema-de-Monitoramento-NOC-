@@ -207,6 +207,28 @@ class DeviceController extends Controller
                     $fail('Ícone inválido.');
                 }
             }],
+            'wan_ping' => ['nullable', 'string', 'max:120', function ($attr, $val, $fail) {
+                try {
+                    MikrotikSsh::safeTarget((string) $val);
+                } catch (\RuntimeException) {
+                    $fail("Destino de ping inválido: {$val} (use um IP ou nome, ex.: 8.8.8.8).");
+                }
+            }],
+            'link_ping' => ['nullable', 'string', 'max:2000', function ($attr, $val, $fail) {
+                $map = json_decode((string) $val, true);
+                if (! is_array($map) || count($map) > Device::LINK_MAX) {
+                    $fail('Ping dos links inválido.');
+
+                    return;
+                }
+                foreach ($map as $iface => $t) {
+                    try {
+                        MikrotikSsh::safeTarget((string) $t);
+                    } catch (\RuntimeException) {
+                        $fail("Destino de ping inválido no link {$iface}: {$t} (use um IP ou nome, ex.: 8.8.8.8).");
+                    }
+                }
+            }],
             'extra_links' => ['nullable', 'string', 'max:1000', function ($attr, $val, $fail) {
                 $list = Device::labeled((string) $val);
                 if (count($list) > Device::LINK_MAX) {
@@ -281,6 +303,8 @@ class DeviceController extends Controller
                 'ping_targets' => implode(', ', array_map(fn ($x) => $x[0] === $x[1] ? $x[1] : "{$x[0]}={$x[1]}", Device::labeled((string) ($v['ping_targets'] ?? '')))),
                 'equip_targets' => implode(', ', array_map(fn ($x) => $x[0] === $x[1] ? $x[1] : "{$x[0]}={$x[1]}", Device::labeled((string) ($v['equip_targets'] ?? '')))) ?: null,
                 'port_targets' => implode(', ', array_map(fn ($x) => "{$x[0]}={$x[1]}", Device::labeled((string) ($v['port_targets'] ?? '')))) ?: null,
+                'wan_ping' => trim((string) ($v['wan_ping'] ?? '')) ?: null,
+                'link_ping' => array_filter((array) json_decode((string) ($v['link_ping'] ?? ''), true), fn ($t) => trim((string) $t) !== '') ?: null,
                 'extra_links' => implode(', ', array_map(fn ($x) => "{$x[0]}={$x[1]}", Device::labeled((string) ($v['extra_links'] ?? '')))) ?: null,
                 'item_icons' => json_decode((string) ($v['item_icons'] ?? ''), true) ?: null,
                 'ping_count' => (int) ($v['ping_count'] ?? 10) ?: 10,

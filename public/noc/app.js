@@ -248,6 +248,12 @@
     const on = p.status === "connected";
     return on ? `PPPoE conectado há ${dur(p.uptime_s)}${p.address ? " · IP " + p.address : ""}` : `PPPoE ${p.status || "desconectado"}`;
   }
+  // ping que sai pela interface do link
+  function lpTxt(p) {
+    if (p.error || p.loss == null) return `ping ${p.target}: sem leitura`;
+    if (p.loss >= 100) return `ping ${p.target}: SEM RESPOSTA`;
+    return `ping ${p.target}: ${p.rtt == null ? "—" : nf1.format(p.rtt) + " ms"} · ${nf0.format(p.loss)}% perda`;
+  }
   // ---- links extras (backup, LAN, SFP...): mesmo layout do link principal, um por link
   let linkKeys = [];
   function renderLinks(list) {
@@ -277,7 +283,7 @@
       const st = $("xl-st-" + l.key);
       st.className = "xst " + (l.running === false ? "down" : l.running == null ? "unk" : "ok");
       st.textContent = l.running === false ? "DOWN" : l.running == null ? "sem leitura" : "UP";
-      $("xl-pp-" + l.key).textContent = l.pppoe ? pppoeTxt(l.pppoe) : "link extra · entrada e saída da interface";
+      $("xl-pp-" + l.key).textContent = [l.pppoe && pppoeTxt(l.pppoe), l.ping && lpTxt(l.ping)].filter(Boolean).join(" · ") || "link extra · entrada e saída da interface";
     });
   }
   async function loadLinkSeries() {
@@ -388,7 +394,7 @@
     const w = o.wan || {};
     $("wanif").textContent = w.interface || ""; $("wanif2").textContent = w.interface || "";
     setStatus($("wanstatus"), w.up, w.up == null ? "Sem dados" : w.up ? "UP" : "DOWN");
-    $("wanlink").textContent = [w.pppoe ? pppoeTxt(w.pppoe) : w.link_rate && `Negociado em ${w.link_rate}`, w.capacity_bps && `Contratado ${bps(w.capacity_bps)}`].filter(Boolean).join(" · ") || "—";
+    $("wanlink").textContent = [w.pppoe ? pppoeTxt(w.pppoe) : w.link_rate && `Negociado em ${w.link_rate}`, w.capacity_bps && `Contratado ${bps(w.capacity_bps)}`, w.ping && lpTxt(w.ping)].filter(Boolean).join(" · ") || "—";
     $("rx").innerHTML = bps(w.rx_bps, true);
     $("tx").innerHTML = bps(w.tx_bps, true);
     $("bigdn").innerHTML = bps(w.rx_bps, true);

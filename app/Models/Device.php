@@ -82,6 +82,8 @@ class Device extends Model
             // portas da RB acompanhadas (Nome=interface): status e tráfego, alarme quando caem
             // links extras (Nome=interface): gráfico e números grandes iguais aos do link principal, alarme quando cai
             'link_list' => array_slice(self::labeled((string) $this->opt('extra_links', '')), 0, self::LINK_MAX),
+            // ping que sai pela interface do link (ex.: 8.8.8.8 pelo PPPoE): [[chave, interface, destino], ...]
+            'link_ping' => $this->linkPing(),
             'port_list' => array_slice(self::labeled((string) $this->opt('port_targets', '')), 0, self::PORT_MAX),
             // ícone escolhido por item: "e:<ip>" (equipamento) ou "p:<interface>" (porta) => código de ICONS
             'icons' => array_filter((array) $this->opt('item_icons', []), fn ($i) => in_array($i, self::ICONS, true)),
@@ -149,6 +151,24 @@ class Device extends Model
      *
      * @return array<int, array{0: string, 1: string}>
      */
+    /** Ping por link: o principal (opção wan_ping) e cada link extra (opção link_ping = {interface: destino}). */
+    private function linkPing(): array
+    {
+        $out = [];
+        $wan = (string) $this->opt('wan_interface', 'ether1');
+        if ($t = trim((string) $this->opt('wan_ping', ''))) {
+            $out[] = ['L0', $wan, $t];
+        }
+        $map = (array) $this->opt('link_ping', []);
+        foreach (array_slice(self::labeled((string) $this->opt('extra_links', '')), 0, self::LINK_MAX) as $n => [, $iface]) {
+            if ($t = trim((string) ($map[$iface] ?? ''))) {
+                $out[] = ['L'.($n + 1), $iface, $t];
+            }
+        }
+
+        return $out;
+    }
+
     public static function labeled(string $csv): array
     {
         $out = [];

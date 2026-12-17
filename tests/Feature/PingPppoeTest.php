@@ -516,4 +516,50 @@ class PingPppoeTest extends TestCase
         $this->assertFalse($p['links'][1]['running']);   // <pppoe-poplink> sumiu = sessão caiu
         $this->assertNull($p['links'][1]['pppoe']);
     }
+
+    public function test_ping_pela_interface_do_link_alarma_link_sem_trafego(): void
+    {
+        $d = Device::create(['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22,
+            'options' => ['wan_interface' => 'pppoe-out1', 'wan_ping' => '8.8.8.8', 'extra_links' => 'BKP=sfp1', 'link_ping' => ['sfp1' => '1.1.1.1']]]);
+        $cfg = $d->mikrotikConfig();
+        $this->assertSame([['L0', 'pppoe-out1', '8.8.8.8'], ['L1', 'sfp1', '1.1.1.1']], $cfg['link_ping']);
+        $script = (new MikrotikSsh($cfg))->script();
+        $this->assertStringContainsString('/ping 8.8.8.8 interface="pppoe-out1" count=4', $script);
+        $this->assertStringContainsString('PING|L1|', $script);
+
+        $raw = "IF|pppoe-out1|1|1|true|*1\nIF|sfp1|1|1|true|*2\n"
+            .implode("\n", array_fill(0, 4, 'PING|L0||timeout'))."\n".implode("\n", array_fill(0, 4, 'PING|L1|10ms|'))."\nLINK||";
+        $fake = new class($cfg, [$raw]) extends MikrotikSsh
+        {
+            public function __construct(array $cfg, private array $outs)
+            {
+                parent::__construct($cfg);
+            }
+
+            public function raw(): string
+            {
+                return array_shift($this->outs);
+            }
+        };
+        $lp = $fake->poll()['link_ping'];
+        $this->assertSame(100.0, $lp['L0']['loss']);
+        $this->assertSame(0.0, $lp['L1']['loss']);
+
+        $q = [['link_ping' => $lp] + $this->coleta(0), ['link_ping' => $lp] + $this->coleta(0)];
+        $r = $this->runner($d, $q);
+        $r->tick(time() - 15);
+        $this->assertArrayNotHasKey('lping_dead_pppoe_out1', $this->active($r));   // 1 coleta só não alarma
+        $r->tick(time());
+        $this->assertSame('desastre', $this->active($r)['lping_dead_pppoe_out1']);
+        $this->assertArrayNotHasKey('lping_dead_sfp1', $this->active($r));
+
+        $u = \App\Models\User::factory()->create();
+        $this->actingAs($u)->getJson('/api/overview')->assertJsonPath('wan.ping.target', '8.8.8.8');
+
+        $admin = \App\Models\User::factory()->create(['role' => 'admin']);
+        $base = ['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22, 'active' => 1, 'wan_interface' => 'pppoe-out1', 'extra_links' => 'BKP=sfp1'];
+        $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['wan_ping' => '8.8.4.4', 'link_ping' => json_encode(['sfp1' => '9.9.9.9'])])->assertSessionHasNoErrors();
+        $this->assertSame([['L0', 'pppoe-out1', '8.8.4.4'], ['L1', 'sfp1', '9.9.9.9']], $d->fresh()->mikrotikConfig()['link_ping']);
+        $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['link_ping' => json_encode(['sfp1' => '1.1.1.1;/system reboot'])])->assertSessionHasErrors('link_ping');
+    }
 }

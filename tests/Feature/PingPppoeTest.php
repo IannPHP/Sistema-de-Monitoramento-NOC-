@@ -368,6 +368,13 @@ class PingPppoeTest extends TestCase
         $this->assertSame([['DVR', 'ether4 | DVR INTELBRAS']], $d->fresh()->mikrotikConfig()['port_list']);
         $this->actingAs($admin)->get("/admin/equipamentos/{$d->id}/editar")->assertOk()->assertSee('data-pairs="port_targets"', false);
 
+        // ícone escolhido para a porta aparece no painel; código fora da lista é recusado
+        $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['port_targets' => 'DVR=ether4 | DVR INTELBRAS',
+            'item_icons' => json_encode(['p:ether4 | DVR INTELBRAS' => 'dvr', 'e:10.11.12.3' => 'wifi'])])->assertSessionHasNoErrors();
+        $this->actingAs($u)->getJson('/api/overview')->assertJsonPath('ports.0.icon', 'dvr');
+        $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['item_icons' => json_encode(['p:x' => '<script>'])])
+            ->assertSessionHasErrors('item_icons');
+
         // nome livre, até emoji (ex.: "📶 Deco Sala | PRINCIPAL"): só aparece no painel, nunca vai para a RB
         $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['equip_targets' => '📶 Deco "Sala" | PRINCIPAL=10.11.12.3'])
             ->assertSessionHasNoErrors();

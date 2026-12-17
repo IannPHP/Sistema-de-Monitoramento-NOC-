@@ -81,6 +81,8 @@ class Device extends Model
             // equipamentos da rede do cliente (Nome=IP): a RB pinga 2 vezes cada coleta e alarma quem não responder
             // portas da RB acompanhadas (Nome=interface): status e tráfego, alarme quando caem
             'port_list' => array_slice(self::labeled((string) $this->opt('port_targets', '')), 0, self::PORT_MAX),
+            // ícone escolhido por item: "e:<ip>" (equipamento) ou "p:<interface>" (porta) => código de ICONS
+            'icons' => array_filter((array) $this->opt('item_icons', []), fn ($i) => in_array($i, self::ICONS, true)),
             'equip_list' => array_slice(self::labeled((string) $this->opt('equip_targets', '')), 0, self::EQUIP_MAX),
             'ping_loss_pct' => (float) $this->opt('ping_loss_pct', 20),
             'ping_max_ms' => $this->opt('ping_max_ms') !== null ? (float) $this->opt('ping_max_ms') : null,
@@ -129,6 +131,10 @@ class Device extends Model
 
     /** Portas da RB acompanhadas (status UP/DOWN e tráfego), no quadro "Equipamentos da rede". */
     public const PORT_MAX = 20;
+
+    /** Ícones que podem ir antes do nome de um equipamento ou porta (mesmos códigos de public/noc/icons.js). */
+    public const ICONS = ['roteador', 'wifi', 'switch', 'camera', 'dvr', 'tv', 'computador', 'notebook', 'celular', 'servidor',
+        'impressora', 'videogame', 'som', 'lampada', 'casa', 'nuvem', 'telefone', 'porta'];
 
     /** Destinos sugeridos para o ping da RB (sites que os clientes mais usam). */
     public const PING_SUGESTAO = 'Google=google.com, YouTube=youtube.com, Cloudflare=1.1.1.1, Instagram=instagram.com, WhatsApp=web.whatsapp.com, Netflix=netflix.com';

@@ -306,3 +306,20 @@ body.no-olt #rbpanel { grid-column: span 12; }
   .eqh .eqn { display: none; } .eqr .nm small { white-space: normal; } .eqb { font-size: 11px; padding: 2px 8px; }
   .eqr .val:empty { display: none; } .spk { width: 40px; } .eqr .val, .eqr .ms { font-size: 11.5px; }
 }
+
+/* ícone escolhido para o equipamento ou porta (Administração) */
+.eqico { width: 15px; height: 15px; vertical-align: -2px; margin-right: 6px; color: #8fbcec; flex: none; }
+
+/* tabela embaixo dos gráficos de tráfego (estilo Grafana) */
+.lgt { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+.lgt table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; flex: 1 1 320px; max-width: 560px; }
+.lgt th { color: #e8833a; font-weight: 600; text-align: right; padding: 3px 8px; }
+.lgt th:first-child, .lgt td:first-child { text-align: left; padding-left: 0; }
+.lgt td { text-align: right; padding: 3px 8px; color: var(--muted); white-space: nowrap; }
+.lgt td:first-child { color: var(--text); }
+.lgt td b { color: var(--text); font-weight: 600; }
+.lgt td i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.lgt .scl { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.lgt .scl button { background: transparent; border: 1px solid var(--line, #263040); color: var(--muted); border-radius: 6px; padding: 2px 8px; font: inherit; cursor: pointer; }
+.lgt .scl button.on { color: var(--text); border-color: var(--brand, #3b70a2); background: rgba(59,112,162,.15); }
+@media (max-width: 760px) { .lgt table { font-size: 11px; } .lgt th, .lgt td { padding: 3px 4px; } }

@@ -121,11 +121,12 @@ class NocApiController extends Controller
             [, $equip] = Store::getState($k('equip'));
             $labels = array_column($rbDev->mikrotikConfig()['equip_list'], 0, 1);
             // nome sempre o do cadastro (renomear aparece na hora, sem esperar a coleta)
-            $out['equip'] = $stale ? [] : array_values(array_map(fn ($e) => ['label' => $labels[$e['target']]] + $e,
+            $icons = $rbDev->mikrotikConfig()['icons'];
+            $out['equip'] = $stale ? [] : array_values(array_map(fn ($e) => ['label' => $labels[$e['target']], 'icon' => $icons['e:'.$e['target']] ?? null] + $e,
                 array_filter($equip ?: [], fn ($e) => isset($labels[$e['target']]))));
             [, $ports] = Store::getState($k('ports'));
             $plabels = array_column($rbDev->mikrotikConfig()['port_list'], 0, 1);
-            $out['ports'] = $stale ? [] : array_values(array_map(fn ($p) => ['label' => $plabels[$p['interface']]] + $p,
+            $out['ports'] = $stale ? [] : array_values(array_map(fn ($p) => ['label' => $plabels[$p['interface']], 'icon' => $icons['p:'.$p['interface']] ?? null] + $p,
                 array_filter($ports ?: [], fn ($p) => isset($plabels[$p['interface']]))));
             $out['interfaces'] = $rb['interfaces'] ?? [];
             // minigráfico dos últimos 30 min em cada linha do quadro (latência do equipamento, download da porta)

@@ -104,16 +104,17 @@
   <section class="fs" data-type="mikrotik">
     <h2>Equipamentos da rede <span class="hint">aparecem no painel no quadro "Equipamentos da rede", com alarme quando caem</span></h2>
 
+    <input type="hidden" name="item_icons" id="item_icons" value="{{ old('item_icons', json_encode($device->opt('item_icons') ?: new \stdClass)) }}">
     <h3 class="sub-h">Portas da RB <span class="hint">status UP/DOWN e tráfego da porta · até {{ \App\Models\Device::PORT_MAX }}</span></h3>
     <input type="hidden" name="port_targets" id="port_targets" value="{{ old('port_targets', $o('port_targets')) }}">
-    <div class="pairs" data-pairs="port_targets" data-a="Nome (ex.: DVR)" data-b="Interface na RB (ex.: ether4)" data-list="rbIfaces" data-max="{{ \App\Models\Device::PORT_MAX }}"></div>
+    <div class="pairs" data-kind="p" data-pairs="port_targets" data-a="Nome (ex.: DVR)" data-b="Interface na RB (ex.: ether4)" data-list="rbIfaces" data-max="{{ \App\Models\Device::PORT_MAX }}"></div>
     <datalist id="rbIfaces">@foreach ($rbIfaces as $if)<option value="{{ $if }}">@endforeach</datalist>
     <button type="button" class="btn sec sm" data-pair-add="port_targets">+ Adicionar porta</button>
-    <small class="pairs-help">Escreva a interface exatamente como na RB.@if ($rbIfaces) Ao clicar no campo aparecem as interfaces que a RB mostrou na última coleta.@endif Alarma assim que a porta fica sem link.</small>
+    <small class="pairs-help">Escreva a interface exatamente como na RB.@if ($rbIfaces) Ao clicar no campo aparecem as interfaces que a RB mostrou na última coleta.@endif Alarma assim que a porta fica sem link. O botão à esquerda escolhe o ícone que aparece antes do nome no painel.</small>
 
     <h3 class="sub-h">Equipamentos (ping) <span class="hint">a RB pinga cada IP: online/offline e ms · até {{ \App\Models\Device::EQUIP_MAX }}</span></h3>
     <input type="hidden" name="equip_targets" id="equip_targets" value="{{ old('equip_targets', $o('equip_targets')) }}">
-    <div class="pairs" data-pairs="equip_targets" data-a="Nome (ex.: Deco Sala)" data-b="IP interno (ex.: 10.11.12.3)" data-max="{{ \App\Models\Device::EQUIP_MAX }}"></div>
+    <div class="pairs" data-kind="e" data-pairs="equip_targets" data-a="Nome (ex.: Deco Sala)" data-b="IP interno (ex.: 10.11.12.3)" data-max="{{ \App\Models\Device::EQUIP_MAX }}"></div>
     <button type="button" class="btn sec sm" data-pair-add="equip_targets">+ Adicionar equipamento</button>
     <small class="pairs-help">Use o IP interno: quem pinga é a RB, então funciona mesmo sem acesso de fora. Alarma quando o equipamento não responde em 2 coletas seguidas.</small>
   </section>
@@ -219,6 +220,40 @@
   sync();
 
   // listas Nome=valor (portas e equipamentos) editadas linha a linha; o campo escondido guarda "Nome=valor, ..."
+  // o ícone de cada linha vai em item_icons (JSON): "p:<interface>" / "e:<ip>" => código do ícone
+  const iconsInput = document.getElementById("item_icons");
+  let pop;
+  const closePop = () => { pop?.remove(); pop = null; };
+  document.addEventListener("click", (e) => { if (pop && !pop.contains(e.target) && !e.target.closest(".icobtn")) closePop(); });
+  const saveIcons = () => {
+    const map = {};
+    document.querySelectorAll("[data-pairs] .pair").forEach((r) => {
+      const v = r.querySelectorAll("input")[1].value.replace(/[,=]/g, " ").trim();
+      if (v && r.dataset.icon) map[r.closest("[data-pairs]").dataset.kind + ":" + v] = r.dataset.icon;
+    });
+    iconsInput.value = JSON.stringify(map);
+  };
+  let icons = {};
+  try { icons = JSON.parse(iconsInput.value || "{}") || {}; } catch (e) { icons = {}; }
+  const paintIcon = (r) => {
+    const b = r.querySelector(".icobtn");
+    b.innerHTML = r.dataset.icon ? nocIcon(r.dataset.icon) : '<span class="noico">+</span>';
+    b.title = r.dataset.icon ? NOC_ICONS[r.dataset.icon][0] + " (trocar ícone)" : "Escolher ícone";
+  };
+  const openPop = (r) => {
+    closePop();
+    pop = document.createElement("div");
+    pop.className = "icopop";
+    pop.innerHTML = `<button type="button" data-i="" title="Sem ícone"><span class="noico">∅</span></button>` +
+      Object.entries(NOC_ICONS).map(([k, v]) => `<button type="button" data-i="${k}" title="${v[0]}" class="${r.dataset.icon === k ? "on" : ""}">${nocIcon(k)}</button>`).join("");
+    pop.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-i]");
+      if (!b) return;
+      r.dataset.icon = b.dataset.i;
+      paintIcon(r); saveIcons(); closePop();
+    });
+    r.querySelector(".icobtn").after(pop);
+  };
   document.querySelectorAll("[data-pairs]").forEach((box) => {
     const hidden = document.getElementById(box.dataset.pairs), max = Number(box.dataset.max || 30);
     const save = () => {
@@ -226,16 +261,20 @@
         const [a, b] = [...r.querySelectorAll("input")].map((i) => i.value.replace(/[,=]/g, " ").trim());
         return b ? (a ? `${a}=${b}` : b) : "";
       }).filter(Boolean).join(", ");
+      saveIcons();
     };
     const add = (a = "", b = "") => {
       if (box.children.length >= max) return;
       const r = document.createElement("div");
       r.className = "pair";
-      r.innerHTML = `<input placeholder="${box.dataset.a}" maxlength="40"><input placeholder="${box.dataset.b}" ${box.dataset.list ? `list="${box.dataset.list}"` : ""} maxlength="60"><button type="button" class="btn danger sm" title="Remover">✕</button>`;
+      r.dataset.icon = icons[box.dataset.kind + ":" + b] || "";
+      r.innerHTML = `<button type="button" class="icobtn"></button><input placeholder="${box.dataset.a}" maxlength="40"><input placeholder="${box.dataset.b}" ${box.dataset.list ? `list="${box.dataset.list}"` : ""} maxlength="60"><button type="button" class="btn danger sm" title="Remover">✕</button>`;
       const [ia, ib] = r.querySelectorAll("input");
       ia.value = a; ib.value = b;
+      paintIcon(r);
+      r.querySelector(".icobtn").addEventListener("click", () => (pop && pop.previousElementSibling === r.querySelector(".icobtn") ? closePop() : openPop(r)));
       r.addEventListener("input", save);
-      r.querySelector("button").addEventListener("click", () => { r.remove(); save(); });
+      r.querySelector(".btn.danger").addEventListener("click", () => { r.remove(); save(); });
       box.appendChild(r);
       return r;
     };
@@ -243,7 +282,7 @@
       const k = x.indexOf("=");
       k < 0 ? add(x, x) : add(x.slice(0, k).trim(), x.slice(k + 1).trim());
     });
-    document.querySelector(`[data-pair-add="${box.dataset.pairs}"]`).addEventListener("click", () => add()?.querySelector("input").focus());
+    document.querySelector(`[data-pair-add="${box.dataset.pairs}"]`).addEventListener("click", () => add()?.querySelectorAll("input")[0].focus());
   });
 
   // verificações do host

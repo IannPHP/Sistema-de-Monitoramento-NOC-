@@ -91,7 +91,7 @@
           for (let s = 1; s < u.series.length; s++) {
             const sr = u.series[s];
             if (!sr.show) continue;
-            rows += `<div class="r"><span><i style="background:${sr._color}"></i>${esc(sr.label)}</span><b class="num">${fmt(u.data[s][i])}</b></div>`;
+            rows += `<div class="r"><span><i style="background:${sr._color}"></i>${esc(sr.label)}</span><b class="num">${fmt((u._raw || u.data)[s][i])}</b></div>`;
           }
           tip.innerHTML = `<div class="t">${range === "30d" && u._daily ? dayFmt.format(ts * 1000) : fullFmt.format(ts * 1000)}</div>${rows}`;
           tip.style.display = "block";
@@ -112,7 +112,10 @@
       padding: [8, 8, 0, 0],
       cursor: { points: { size: 8, width: 2, stroke: "#0b0f15" }, y: false, drag: { x: false } },
       legend: { show: false },
-      scales: { x: { time: true }, y: { range: (u, min, max) => [opts.yMin ?? 0, max ? max * 1.12 : 1] } },
+      scales: { x: { time: true }, y: opts.log
+        // escala log: tráfego baixo (bps/Kbps) e picos (centenas de Mbps) aparecem no mesmo gráfico
+        ? { distr: 3, log: 10, range: (u, min, max) => [Math.pow(10, Math.floor(Math.log10(Math.max(1, min)))), Math.pow(10, Math.ceil(Math.log10(Math.max(10, max * 1.05))))] }
+        : { range: (u, min, max) => [opts.yMin ?? 0, max ? max * 1.12 : 1] } },
       axes: [
         { stroke: C.axis, grid: { stroke: C.grid, width: 1 }, ticks: { show: false }, font: "11px system-ui",
           values: opts.xValues || ((u, v) => {
@@ -120,14 +123,15 @@
             return v.map((t) => (span > 3 * 86400 ? dayFmt : timeFmt).format(t * 1000));
           }) },
         { stroke: C.axis, grid: { stroke: C.grid, width: 1 }, ticks: { show: false }, font: "11px system-ui",
-          size: 70, values: (u, v) => v.map((x) => fmt(x)) },
+          size: 70, values: (u, v) => v.map((x) => fmt(x)),
+          splits: opts.log ? (u, ai, min, max) => { const out = []; for (let p = Math.round(Math.log10(min)); Math.pow(10, p) <= max * 1.001; p++) out.push(Math.pow(10, p)); return out; } : undefined },
       ],
       series: [{}].concat(series.map((s) => ({
         label: s.label,
         stroke: s.color,
         _color: s.color,
-        width: 2,
-        fill: s.fill === false ? undefined : s.color + "22",
+        width: opts.thin ? 1.5 : 2,
+        fill: s.fill === false ? undefined : s.color + (opts.thin ? "18" : "22"),
         points: { show: false },
         spanGaps: false,
         paths: opts.bars ? uPlot.paths.bars({ size: [0.7, 40], gap: 2, align: s.align || 0 }) : undefined,
@@ -142,10 +146,65 @@
     return u;
   }
 
+  // ---- gráficos de tráfego no estilo Grafana: linha fina, tabela Mín/Máx/Atual embaixo e escala que se adapta
+  // Auto: quando um pico é muito maior que o tráfego normal (ex.: speedtest), passa para escala log, para o tráfego
+  // de poucos bps/Kbps não virar uma linha reta no zero. Linear e Log ficam fixos (lembra no navegador).
+  const traffic = {};
+  function trafficChart(el, series, opts) {
+    traffic[el] = { series, opts, data: null, log: false, mode: localStorage.getItem("noc.scale." + el) || "auto" };
+    makeChart(el, series, (v) => bps(v), { ...opts, thin: true });
+    trafficTable(el);
+  }
+  function needsLog(data) {
+    const v = [];
+    for (let s = 1; s < data.length; s++) for (const x of data[s]) if (x != null && x > 0) v.push(x);
+    if (v.length < 10) return false;
+    v.sort((a, b) => a - b);
+    const p90 = Math.max(v[Math.floor(0.9 * (v.length - 1))], 1);
+    return v[v.length - 1] > 8 * p90;
+  }
+  function setTraffic(el, data) {
+    const t = traffic[el];
+    t.data = data;
+    const log = t.mode === "log" || (t.mode === "auto" && needsLog(data));
+    if (log !== t.log || !charts[el]) {
+      t.log = log;
+      makeChart(el, t.series, (v) => bps(v), { ...t.opts, thin: true, log });
+    }
+    const u = charts[el];
+    u._raw = data;
+    u.setData(log ? [data[0]].concat(data.slice(1).map((a) => a.map((x) => (x == null ? null : Math.max(x, 1))))) : data);
+    trafficTable(el);
+  }
+  function trafficTable(el) {
+    const t = traffic[el], box = $(el);
+    let tb = box.nextElementSibling;
+    if (!tb || !tb.classList.contains("lgt")) {
+      tb = document.createElement("div");
+      tb.className = "lgt";
+      box.after(tb);
+      tb.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-m]");
+        if (!b) return;
+        t.mode = b.dataset.m;
+        localStorage.setItem("noc.scale." + el, t.mode);
+        if (t.data) setTraffic(el, t.data); else trafficTable(el);
+      });
+    }
+    const rows = t.series.map((s, i) => {
+      const v = (t.data?.[i + 1] || []).filter((x) => x != null);
+      const last = v.length ? v[v.length - 1] : null;
+      return `<tr><td><i style="background:${s.color}"></i>${esc(s.label)}</td><td>${v.length ? bps(Math.min(...v)) : "—"}</td><td>${v.length ? bps(Math.max(...v)) : "—"}</td><td><b>${bps(last)}</b></td></tr>`;
+    }).join("");
+    const modes = [["auto", "Auto"], ["linear", "Linear"], ["log", "Log"]];
+    tb.innerHTML = `<table><thead><tr><th>Nome</th><th>Mín</th><th>Máx</th><th>Atual</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="scl" title="Auto usa escala log quando um pico esconde o tráfego normal">Escala ${modes.map(([m, n]) => `<button type="button" data-m="${m}" class="${t.mode === m ? "on" : ""}">${n}${m === "auto" && t.mode === "auto" && t.log ? " (log)" : ""}</button>`).join("")}</div>`;
+  }
+
   function initCharts() {
-    makeChart("c-wan", [{ label: "Download", color: C.down }, { label: "Upload", color: C.up }], (v) => bps(v), { height: 300 });
+    trafficChart("c-wan", [{ label: "Download (entrada)", color: C.down }, { label: "Upload (saída)", color: C.up }], { height: 300 });
     makeChart("c-pppoe", [{ label: "Online", color: C.down }], (v) => (v == null ? "—" : nf0.format(v)), { yMin: null });
-    makeChart("c-olt", [{ label: "Download", color: C.down }, { label: "Upload", color: C.up }], (v) => bps(v));
+    trafficChart("c-olt", [{ label: "Download", color: C.down }, { label: "Upload", color: C.up }], {});
     makeChart("c-onu", [{ label: "ONUs online", color: C.down }], (v) => (v == null ? "—" : nf0.format(v)), { yMin: null });
     makeChart("c-ping", [{ label: "Ping", color: C.down }], (v) => (v == null ? "—" : nf1.format(v) + " ms"), { height: 180 });
     makeChart("c-rb", [{ label: "CPU", color: C.down, fill: false }, { label: "Memória", color: C.violet, fill: false }],
@@ -219,7 +278,8 @@
     await Promise.all(Object.entries(groups).map(async ([g, el]) => {
       try {
         const r = await API.get(q(`series?group=${g}&range=${range}`));
-        charts[el].setData([r.ts].concat(r.series));
+        if (traffic[el]) setTraffic(el, [r.ts].concat(r.series));
+        else charts[el].setData([r.ts].concat(r.series));
       } catch (e) { console.warn("série", g, e); }
     }));
     loadPingSeries();
@@ -384,10 +444,10 @@
       <div class="eqsub">${sub}</div><div class="eqtot">${right}</div></div>
       ${rows.sort((a, b) => a.st - b.st).map((r) => r.html).join("")}</div>`;
   }
-  function eqRow(st, name, sub, sp, val, ms, title) {
+  function eqRow(st, name, sub, sp, val, ms, title, icon) {
     const cls = st === 0 ? "down" : st === 1 ? "unk" : "ok";
     return { st, html: `<div class="eqr ${cls}" title="${esc(title || "")}"><span class="ic">${st === 0 ? "✕" : st === 1 ? "?" : "✓"}</span>
-      <span class="nm"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${sp}<span class="val">${val}</span><span class="ms">${ms}</span><i></i></div>` };
+      <span class="nm"><b>${icon && window.nocIcon ? nocIcon(icon) : ""}${esc(name)}</b><small>${esc(sub)}</small></span>${sp}<span class="val">${val}</span><span class="ms">${ms}</span><i></i></div>` };
   }
   function renderEquip(list, ports, rb) {
     $("equippanel").hidden = list.length + ports.length === 0;
@@ -397,7 +457,7 @@
       const rows = ports.map((p) => {
         const st = p.running === false ? 0 : p.running == null ? 1 : 2;
         return eqRow(st, p.label, p.interface, spark(p.spark), st === 2 ? `↓ ${bps(p.tx_bps)}` : "",
-          st === 0 ? "DOWN" : st === 1 ? "?" : "UP", st === 1 ? "Interface não encontrada na RB" : `↓ ${bps(p.tx_bps)} ↑ ${bps(p.rx_bps)}`);
+          st === 0 ? "DOWN" : st === 1 ? "?" : "UP", st === 1 ? "Interface não encontrada na RB" : `↓ ${bps(p.tx_bps)} ↑ ${bps(p.rx_bps)}`, p.icon);
       });
       const down = ports.reduce((a, p) => a + (p.tx_bps || 0), 0), up = ports.reduce((a, p) => a + (p.rx_bps || 0), 0);
       cards.push(eqCard("Portas da RB", `${ports.length} ${ports.length === 1 ? "porta" : "portas"}`, esc(rb?.identity || "RB"),
@@ -412,7 +472,7 @@
         const val = e.down_bps != null ? `↓ ${bps(e.down_bps)}` : e.loss > 0 && st === 2 ? `perda ${nf0.format(e.loss)}%` : "";
         const tip = e.down_bps != null ? `Agora: ↓ ${bps(e.down_bps)} ↑ ${bps(e.up_bps)}${today ? ` · consumo hoje ↓ ${bytes(e.today_down)} ↑ ${bytes(e.today_up)}` : ""}`
           : e.range && !e.queue ? "Crie a fila simples desta faixa na RB para ver o consumo" : e.error || "";
-        return eqRow(st, e.label, e.target + today, spark(e.spark), val, ms, tip);
+        return eqRow(st, e.label, e.target + today, spark(e.spark), val, ms, tip, e.icon);
       });
       const rtts = list.filter((e) => e.up && e.rtt != null).map((e) => e.rtt);
       const withQ = list.filter((e) => e.down_bps != null && !e.range);

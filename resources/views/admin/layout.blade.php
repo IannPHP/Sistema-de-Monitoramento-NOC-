@@ -32,6 +32,7 @@ document.querySelectorAll('main.adm .panel > table:not(.rules)').forEach(functio
   });
 });
 </script>
+<script src="/noc/icons.js?v={{ filemtime(public_path('noc/icons.js')) }}"></script>
 @stack('scripts')
 </body>
 </html>

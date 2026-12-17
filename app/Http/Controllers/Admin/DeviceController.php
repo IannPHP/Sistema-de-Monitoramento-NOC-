@@ -199,6 +199,13 @@ class DeviceController extends Controller
                     }
                 }
             }],
+            'item_icons' => ['nullable', 'string', 'max:6000', function ($attr, $val, $fail) {
+                $map = json_decode((string) $val, true);
+                if (! is_array($map) || count($map) > Device::EQUIP_MAX + Device::PORT_MAX
+                    || array_filter($map, fn ($i, $k) => ! is_string($k) || mb_strlen($k) > 70 || ! in_array($i, Device::ICONS, true), ARRAY_FILTER_USE_BOTH)) {
+                    $fail('Ícone inválido.');
+                }
+            }],
             'port_targets' => ['nullable', 'string', 'max:2000', function ($attr, $val, $fail) {
                 $list = Device::labeled((string) $val);
                 if (count($list) > Device::PORT_MAX) {
@@ -257,6 +264,7 @@ class DeviceController extends Controller
                 'ping_targets' => implode(', ', array_map(fn ($x) => $x[0] === $x[1] ? $x[1] : "{$x[0]}={$x[1]}", Device::labeled((string) ($v['ping_targets'] ?? '')))),
                 'equip_targets' => implode(', ', array_map(fn ($x) => $x[0] === $x[1] ? $x[1] : "{$x[0]}={$x[1]}", Device::labeled((string) ($v['equip_targets'] ?? '')))) ?: null,
                 'port_targets' => implode(', ', array_map(fn ($x) => "{$x[0]}={$x[1]}", Device::labeled((string) ($v['port_targets'] ?? '')))) ?: null,
+                'item_icons' => json_decode((string) ($v['item_icons'] ?? ''), true) ?: null,
                 'ping_count' => (int) ($v['ping_count'] ?? 10) ?: 10,
                 'ping_loss_pct' => (float) ($v['ping_loss_pct'] ?? 20) ?: 20,
                 'ping_max_ms' => isset($v['ping_max_ms']) ? (float) $v['ping_max_ms'] : null,

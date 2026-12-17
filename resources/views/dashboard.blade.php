@@ -78,7 +78,6 @@
   <section class="grid">
     <div class="panel span-12">
       <h2>Tráfego do link <span id="wanif2">ether1</span>
-        <span class="legend"><span><i style="background:var(--down)"></i>Download (entrada)</span><span><i style="background:var(--up)"></i>Upload (saída)</span></span>
         <span class="hint right" id="wanhint"></span></h2>
       <div class="chart tall" id="c-wan"></div>
     </div>
@@ -94,7 +93,6 @@
     </div>
     <div data-need="olt" class="panel span-6">
       <h2>Tráfego da OLT
-        <span class="legend"><span><i style="background:var(--down)"></i>Download</span><span><i style="background:var(--up)"></i>Upload</span></span>
         <span class="hint right" id="oltsrc"></span></h2>
       <div class="pingnow" id="oltports"></div>
       <div class="chart" id="c-olt"></div>
@@ -178,6 +176,7 @@
 <footer>Monitoramento 24h por <img src="/noc/brand/codexbox-branco.png" alt="CODEXBOX"></footer>
 
 <script src="/noc/uPlot.iife.min.js"></script>
+<script src="/noc/icons.js?v={{ filemtime(public_path('noc/icons.js')) }}"></script>
 <script src="/noc/app.js?v={{ filemtime(public_path('noc/app.js')) }}"></script>
 </body>
 </html>

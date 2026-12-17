@@ -21,6 +21,7 @@ Laravel 13 (PHP 8.4) + JS puro com uPlot, SQLite, Docker (FrankenPHP). Textos da
 - Celular (até 760px): alarmes viram cartões (`alarms.css`), tabelas da Administração viram cartões (`table.stack`, rótulos `data-l` postos pelo script do `admin/layout`), cartões do painel em 2 colunas. O cliente acompanha muito pelo celular: conferir toda tela nova em 390px.
 - Métricas em `noc_samples` (ts, key, value) com chave prefixada por equipamento (`d<id>.wan.rx_bps`), eventos em `noc_events`, estado em `noc_state` (`Store.php`).
 - Relatórios (`/relatorios`, `ReportController` + `Report.php` + `reports/index.blade.php` + `public/noc/report.css`): consumo diário do link e de cada cliente PPPoE em `noc_usage` (somado pelo `MikrotikRunner` a cada coleta). Imprime em A4 e exporta CSV.
+- Uma cópia por cliente na VPS (`/opt/noc-<nome>`, porta 127.0.0.1:810x, Caddy em `proxy/`): DW = 8101, Melazzi (RB de casa) = 8102. Logo e prévia por `.env` (`NOC_CLIENT_LOGO`, vazio = sem logo; `NOC_OG_IMAGE`). `/api/overview` devolve `features.olt|pppoe`: sem OLT/PPPoE o painel esconde o que tem `data-need`.
 - Permissões: `users.role` = admin | tecnico | visualizador (middleware `papel`).
 - API JSON em `NocApiController` (rotas em `routes/web.php`, protegidas por login).
 - Painel: `resources/views/dashboard.blade.php` + `public/noc/app.js` + `public/noc/style.css`. Sem faixa de alertas no painel: o sino do topo (ao lado do "Online", `alarms.count|crit` em `/api/overview`) mostra a mesma contagem do menu e leva para `/alarmes`.

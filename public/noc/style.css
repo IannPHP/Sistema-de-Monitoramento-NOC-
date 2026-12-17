@@ -274,3 +274,7 @@ tr.offrow td:nth-child(2) { color: var(--text); }
   body > header .bell { width: 30px; height: 30px; }
   body > header .live { font-size: 10.5px; }
 }
+
+/* rede sem OLT ou sem servidor PPPoE (ex.: casa ou empresa): essas partes somem */
+body.no-olt [data-need="olt"], body.no-pppoe [data-need="pppoe"] { display: none !important; }
+body.no-olt #rbpanel { grid-column: span 12; }

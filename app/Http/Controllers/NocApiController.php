@@ -74,6 +74,8 @@ class NocApiController extends Controller
             'olt_device' => $oltDev?->only(['id', 'name']),
             'olt_traffic' => ['source' => null],
             'pppoe' => ['count' => null],
+            // o que existe nesta rede: numa casa ou empresa sem OLT nem servidor PPPoE, essas partes somem do painel
+            'features' => ['olt' => (bool) $oltDev, 'pppoe' => false],
             'alerts' => $alerts,
             'alarms' => $this->alarmBadge(),
             'others' => $others->map(fn (Device $d) => $this->other($d, $now, $poll))->all(),
@@ -116,6 +118,9 @@ class NocApiController extends Controller
             $out['rbping_labels'] = array_column($rbDev->mikrotikConfig()['ping_list'], 0);
             $out['pppoe'] = ['count' => $sessions !== null && ! $stale ? count($sessions) : $v('pppoe.count'),
                 'offline' => $v('pppoe.offline')];
+            [, $known] = Store::getState($k('ppp_known'));
+            $out['features']['pppoe'] = ! empty($known) || ($out['pppoe']['count'] ?? 0) > 0;
+            $out['features']['olt'] = $out['features']['olt'] || $rbDev->opt('olt_interface') || $rbDev->opt('olt_ping_ip');
         }
 
         if ($oltDev) {

@@ -270,6 +270,9 @@
     $("client").textContent = o.client;
     $("setup").classList.toggle("show", !o.rb_device && !o.olt_device && !(o.others || []).length);
     renderOthers(o.others);
+    const f = o.features || {};
+    document.body.classList.toggle("no-olt", f.olt === false);
+    document.body.classList.toggle("no-pppoe", f.pppoe === false);
     weakDbm = o.olt?.weak_dbm ?? weakDbm;
     $("weaklimit").textContent = weakDbm;
 

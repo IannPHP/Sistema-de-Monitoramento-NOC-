@@ -47,7 +47,7 @@
       <h1>{{ config('noc.client_name') }}</h1>
       <span class="period">{{ $label }}</span>
     </div>
-    <img class="dw" src="/noc/brand/dw-telecom.jpg" alt="DW Telecom">
+    @if (config('noc.client_logo'))<img class="dw" src="/{{ ltrim(config('noc.client_logo'), '/') }}" alt="{{ config('noc.client_name') }}">@endif
   </header>
 
   @if (! $device)

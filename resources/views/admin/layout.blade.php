@@ -13,7 +13,7 @@
 <header>
   <div class="title"><b>Administração</b><span>@yield('title') · {{ config('noc.client_name') }}</span></div>
   <div class="grow"></div>
-  <img class="dw" src="/noc/brand/dw-telecom.jpg" alt="DW Telecom">
+  @if (config('noc.client_logo'))<img class="dw" src="/{{ ltrim(config('noc.client_logo'), '/') }}" alt="{{ config('noc.client_name') }}">@endif
 </header>
 <main class="adm">
   @if (session('ok'))<div class="flash ok">{{ session('ok') }}</div>@endif

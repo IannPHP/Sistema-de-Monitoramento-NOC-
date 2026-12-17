@@ -23,7 +23,7 @@
 <body>
 <form class="card" method="post" action="/login">
   @csrf
-  <div class="logos"><img src="/noc/brand/codexbox-branco.png" alt="CODEXBOX"><img src="/noc/brand/dw-telecom.jpg" alt="DW Telecom"></div>
+  <div class="logos"><img src="/noc/brand/codexbox-branco.png" alt="CODEXBOX">@if (config('noc.client_logo'))<img src="/{{ ltrim(config('noc.client_logo'), '/') }}" alt="{{ config('noc.client_name') }}">@endif</div>
   <h1>Painel NOC</h1>
   <p>{{ config('noc.client_name') }} · monitoramento 24h</p>
   @if ($errors->any())<div class="err">{{ $errors->first() }}</div>@endif

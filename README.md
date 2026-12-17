@@ -244,8 +244,19 @@ nano /opt/proxy/Caddyfile        # e-mail e um bloco por provedor
 cd /opt/proxy && docker compose up -d
 ```
 
-Novo provedor: clone o repositório em `/opt/noc-<nome>`, crie o `.env` (APP_KEY nova, `APP_URL`, `NOC_CLIENT_NAME`, porta
-seguinte), suba, acrescente o bloco no `Caddyfile` e rode `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile` em `/opt/proxy`.
+Novo provedor (ou cliente): clone o repositório em `/opt/noc-<nome>`, crie o `.env` (`APP_KEY` vazio, `APP_URL`, `NOC_CLIENT_NAME`, porta
+seguinte), suba, crie o login com `noc:usuario`, acrescente o bloco no `Caddyfile` e rode `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile` em `/opt/proxy`.
+
+Logo e prévia do link de cada cópia, no `.env`:
+
+```
+NOC_CLIENT_LOGO=noc/clientes/provedor.png   # arquivo dentro de public/; vazio = sem logo
+NOC_OG_IMAGE=og-codexbox.png                # og.png tem a logo da DW; og-codexbox.png é só CODEXBOX
+```
+
+Rede sem OLT ou sem servidor PPPoE (casa, empresa): o painel esconde sozinho os cartões e gráficos de OLT e PPPoE.
+Lembre que o servidor do painel não enxerga a rede interna do cliente: os equipamentos de lá entram como
+**destinos de ping da RB** (até 8, com nome), não como host.
 
 ---
 

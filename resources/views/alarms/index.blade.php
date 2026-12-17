@@ -45,7 +45,7 @@
     <span class="chip {{ $summary['pendentes'] ? 'warn' : '' }}"><b class="num">{{ $summary['pendentes'] }}</b> sem reconhecimento</span>
   </div>
   @if ($canAck)<a class="btn-ghost" href="{{ route('admin.rules.index') }}">Regras de alarme</a>@endif
-  <img class="dw" src="/noc/brand/dw-telecom.jpg" alt="DW Telecom">
+  @if (config('noc.client_logo'))<img class="dw" src="/{{ ltrim(config('noc.client_logo'), '/') }}" alt="{{ config('noc.client_name') }}">@endif
 </header>
 
 <main class="al-main">

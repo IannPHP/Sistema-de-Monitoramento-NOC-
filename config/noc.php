@@ -8,6 +8,10 @@ $extraPons = array_filter(array_map('trim', explode(',', (string) env('OLT_PONS'
 
 return [
     'client_name' => env('NOC_CLIENT_NAME', 'DW Telecom'),
+    // logo do cliente no topo, no login e nos e-mails (caminho dentro de public/); vazio = sem logo
+    'client_logo' => env('NOC_CLIENT_LOGO', 'noc/brand/dw-telecom.jpg'),
+    // imagem da prévia do link (WhatsApp...): og.png tem a logo da DW; og-codexbox.png é só CODEXBOX
+    'og_image' => env('NOC_OG_IMAGE', 'og.png'),
     'poll_seconds' => (int) env('NOC_POLL_SECONDS', 15),
     'retention_days' => (int) env('NOC_RETENTION_DAYS', 60),
     'timezone' => env('NOC_TIMEZONE', 'America/Sao_Paulo'),

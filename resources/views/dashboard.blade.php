@@ -12,7 +12,7 @@
 @include('partials.menu')
 <header>
   <div class="title"><b>Monitoramento</b><span id="client">{{ config('noc.client_name') }}</span></div>
-  <img class="dw" src="/noc/brand/dw-telecom.jpg" alt="DW Telecom">
+  @if (config('noc.client_logo'))<img class="dw" src="/{{ ltrim(config('noc.client_logo'), '/') }}" alt="{{ config('noc.client_name') }}">@endif
   <div class="grow"></div>
   <div class="devsel" id="devsel">
     <select id="selRb" aria-label="RB" hidden></select>
@@ -56,12 +56,12 @@
       <div class="value num" id="today">—</div>
       <div class="sub" id="todaysub">↓ — · ↑ —</div>
     </div>
-    <div class="tile">
+    <div data-need="pppoe" class="tile">
       <div class="label">Clientes PPPoE</div>
       <div class="value num" id="pppoe">—</div>
       <div class="sub" id="pppoesub">clientes conectados</div>
     </div>
-    <div class="tile">
+    <div data-need="olt" class="tile">
       <div class="label" id="oltlabel">OLT</div>
       <div><span class="status unk" id="oltstatus">—</span></div>
       <div class="sub" id="oltsub">—</div>
@@ -83,11 +83,11 @@
       <div class="chart tall" id="c-wan"></div>
     </div>
 
-    <div class="panel span-6">
+    <div data-need="pppoe" class="panel span-6">
       <h2>Clientes PPPoE online <span class="hint">sessões ativas na RB</span></h2>
       <div class="chart" id="c-pppoe"></div>
     </div>
-    <div class="panel span-6">
+    <div data-need="olt" class="panel span-6">
       <h2>Tráfego da OLT
         <span class="legend"><span><i style="background:var(--down)"></i>Download</span><span><i style="background:var(--up)"></i>Upload</span></span>
         <span class="hint right" id="oltsrc"></span></h2>
@@ -112,7 +112,7 @@
         <span class="hint right num" id="monthtotal"></span></h2>
       <div class="chart" id="c-usage"></div>
     </div>
-    <div class="panel span-4">
+    <div data-need="olt" class="panel span-4">
       <h2 id="oltname">OLT</h2>
       <dl class="kv" id="oltkv"><dt>Status</dt><dd>—</dd></dl>
       <table class="pons" style="margin-top:14px">
@@ -121,7 +121,7 @@
       </table>
     </div>
 
-    <div class="panel span-8">
+    <div data-need="pppoe" class="panel span-8">
       <h2>Clientes PPPoE <span class="hint" id="pppoecount"></span>
         <span class="tools right"><span class="ranges small" id="pppstate"><button data-s="todos" class="on">Todos</button><button data-s="online">Online</button><button data-s="offline">Offline</button></span>
         <select id="pppfirst" class="minisel" aria-label="Ordem"><option value="online">Online primeiro</option><option value="offline">Offline primeiro</option></select>
@@ -144,7 +144,7 @@
       <ul class="events" id="events"></ul>
     </div>
 
-    <div class="panel span-6">
+    <div data-need="olt" class="panel span-6">
       <h2>Sinal das ONUs <span class="hint">piores primeiro · alerta abaixo de <span id="weaklimit">-27</span> dBm</span>
         <span class="tools right"><input type="search" id="qonu" placeholder="Buscar ONU, MAC ou nome" style="width:190px"></span></h2>
       <div class="tablewrap" style="max-height:330px">
@@ -154,16 +154,16 @@
         </table>
       </div>
     </div>
-    <div class="panel span-6">
+    <div data-need="olt" class="panel span-6">
       <h2>ONUs online na OLT</h2>
       <div class="chart" id="c-onu"></div>
     </div>
 
-    <div class="panel span-6">
+    <div data-need="olt" class="panel span-6">
       <h2>Latência até a OLT <span class="hint" id="pinghint">ping (ms)</span></h2>
       <div class="chart" id="c-ping" style="min-height:180px"></div>
     </div>
-    <div class="panel span-6">
+    <div class="panel span-6" id="rbpanel">
       <h2>Roteador (RB) <span class="hint" id="rbname"></span>
         <span class="legend"><span><i style="background:var(--down)"></i>CPU %</span><span><i style="background:#9887ef"></i>Memória %</span></span></h2>
       <div class="chart" id="c-rb" style="min-height:180px"></div>

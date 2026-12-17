@@ -9,8 +9,14 @@ dw.codexbox.tech {
 	reverse_proxy 127.0.0.1:8101
 }
 
-# outro provedor: outra cópia do painel, com NOC_HTTP_PORT=127.0.0.1:8102
-# provedor2.codexbox.tech {
+# Melazzi: outra cópia do painel em /opt/noc-melazzi, com NOC_HTTP_PORT=127.0.0.1:8102
+melazzi.codexbox.tech {
+	encode gzip
+	reverse_proxy 127.0.0.1:8102
+}
+
+# próximo: NOC_HTTP_PORT=127.0.0.1:8103
+# provedor3.codexbox.tech {
 # 	encode gzip
-# 	reverse_proxy 127.0.0.1:8102
+# 	reverse_proxy 127.0.0.1:8103
 # }

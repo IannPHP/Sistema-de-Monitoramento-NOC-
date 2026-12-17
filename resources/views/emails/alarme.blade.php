@@ -16,7 +16,8 @@
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
         <td align="left" valign="middle"><img src="{{ $message->embed(public_path('noc/brand/codexbox-branco.png')) }}" alt="CODEXBOX" height="46" style="display:block;height:46px;width:auto;border:0;"></td>
         <td align="center" valign="middle" style="color:#9fc0e3;font-size:11px;letter-spacing:2px;font-weight:bold;">NOC · MONITORAMENTO</td>
-        <td align="right" valign="middle"><img src="{{ $message->embed(public_path('noc/brand/dw-telecom.jpg')) }}" alt="{{ $client }}" height="46" style="display:block;height:46px;width:auto;border:0;border-radius:4px;"></td>
+        @php $clientLogo = config('noc.client_logo') ? public_path(ltrim(config('noc.client_logo'), '/')) : null; @endphp
+        <td align="right" valign="middle">@if ($clientLogo && is_file($clientLogo))<img src="{{ $message->embed($clientLogo) }}" alt="{{ $client }}" height="46" style="display:block;height:46px;width:auto;border:0;border-radius:4px;">@else<span style="color:#ffffff;font:600 15px Arial,sans-serif;">{{ $client }}</span>@endif</td>
       </tr></table>
     </td></tr>
 

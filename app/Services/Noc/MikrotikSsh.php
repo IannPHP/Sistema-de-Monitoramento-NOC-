@@ -33,7 +33,7 @@ class MikrotikSsh
 
     public function script(): string
     {
-        $wan = $this->safeName($this->cfg['wan_interface']);
+        $wan = '[/interface ethernet find name='.self::quoteName((string) $this->cfg['wan_interface']).']';
 
         return implode(';', [
             ':put ("RES|".[/system resource get cpu-load]."|".[/system resource get free-memory]."|".[/system resource get total-memory]."|".[/system resource get uptime]."|".[/system resource get board-name]."|".[/system resource get version])',
@@ -151,13 +151,14 @@ class MikrotikSsh
         return $out;
     }
 
-    private function safeName(string $name): string
+    /** Nome de interface entre aspas para o script RouterOS (aceita espaço e "|", ex.: "ether1 | LINK WEB"). */
+    public static function quoteName(string $name): string
     {
-        if (! preg_match('/^[A-Za-z0-9._\-]+$/', $name)) {
+        if ($name === '' || preg_match('/["\\\\$`;\x00-\x1f]/', $name)) {
             throw new RuntimeException("Nome de interface inválido: {$name}");
         }
 
-        return $name;
+        return '"'.$name.'"';
     }
 
     protected function connect(): void
@@ -231,11 +232,12 @@ class MikrotikSsh
                         'uptime' => $p[4] ?? null, 'board' => $p[5] ?? null, 'version' => $p[6] ?? null];
                     break;
                 case 'ID':
-                    $ident = $p[1] ?? null;
+                    $ident = implode('|', array_slice($p, 1)) ?: null;
                     break;
                 case 'IF':
-                    if (count($p) >= 6) {
-                        $ifaces[$p[1]] = ['rx' => (int) $p[2], 'tx' => (int) $p[3], 'running' => $p[4] === 'true', 'id' => $p[5]];
+                    // o nome pode ter "|" (ex.: "ether1 | LINK WEB"): os 4 campos do fim são fixos
+                    if (($n = count($p)) >= 6) {
+                        $ifaces[implode('|', array_slice($p, 1, $n - 5))] = ['rx' => (int) $p[$n - 4], 'tx' => (int) $p[$n - 3], 'running' => $p[$n - 2] === 'true', 'id' => $p[$n - 1]];
                     }
                     break;
                 case 'PPP':

@@ -25,6 +25,24 @@ class ParsersTest extends TestCase
         $this->assertSame(3 * 3600 + 12 * 60 + 5, MikrotikSsh::uptime('3h12m5s'));
     }
 
+    public function test_interface_com_espaco_e_barra_no_nome(): void
+    {
+        $d = MikrotikSsh::parse("ID|RTR|CASA\nIF|ether1 | LINK WEB|500|700|true|*1\nIF|BR | SW GERAL|1|2|false|*F\nLINK|link-ok|1Gbps\n");
+        $this->assertSame(500, $d['ifaces']['ether1 | LINK WEB']['rx']);
+        $this->assertSame(700, $d['ifaces']['ether1 | LINK WEB']['tx']);
+        $this->assertFalse($d['ifaces']['BR | SW GERAL']['running']);
+        $this->assertSame('RTR|CASA', $d['ident']);
+
+        $script = (new MikrotikSsh(['wan_interface' => 'ether1 | LINK WEB', 'ping_targets' => [], 'ping_list' => []]))->script();
+        $this->assertStringContainsString('monitor [/interface ethernet find name="ether1 | LINK WEB"] once', $script);
+    }
+
+    public function test_nome_de_interface_perigoso_e_recusado(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        MikrotikSsh::quoteName('ether1"; /system reboot; "');
+    }
+
     public function test_le_onus_e_sinal_da_hioso(): void
     {
         $info = " OnuId  MacAddress         Status  Firmware ChipId Ge Fe Pots CtcStatus Uptime  Name\n"

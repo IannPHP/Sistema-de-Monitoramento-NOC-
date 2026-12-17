@@ -124,7 +124,8 @@ class DeviceController extends Controller
     /** @return ?array as verificações enviadas (só para host) */
     private function fill(Device $d, Request $r): ?array
     {
-        $iface = ['nullable', 'regex:/^[A-Za-z0-9._\-]+$/', 'max:60'];
+        // aceita nomes com espaço e "|" (ex.: "ether1 | LINK WEB"); só barra o que quebraria o script da RB
+        $iface = ['nullable', 'regex:/^[^"\\\\$`;<>\r\n]+$/', 'max:60'];
         $v = $r->validate([
             'name' => 'required|string|max:80',
             'type' => 'required|in:'.implode(',', array_keys(Device::TYPES)),
@@ -201,7 +202,7 @@ class DeviceController extends Controller
         ], [
             'olt_ping_ip.ipv4' => 'Use o IP de gerência da OLT (ex.: 192.168.0.88).',
             'host.regex' => 'Use só o IP ou nome do host (ex.: 192.168.0.1), sem http:// nem espaços.',
-            'wan_interface.regex' => 'Nome de interface inválido (ex.: ether2, sfp-sfpplus1).',
+            'wan_interface.regex' => 'Nome de interface inválido: copie o nome como aparece na RB, sem aspas (ex.: ether2, "ether1 | LINK WEB").',
             'ppp_ignore.regex' => 'Use só os logins separados por vírgula (ex.: poplink).',
         ]);
         $d->fill([

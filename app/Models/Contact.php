@@ -19,6 +19,7 @@ class Contact extends Model
     public const EVENTS = [
         'link' => 'Queda de link (inclui a RB sem resposta)',
         'pppoe' => 'Queda em massa de PPPoE',
+        'pppoe_cliente' => 'Cliente PPPoE caiu (um aviso por cliente)',
         'porta' => 'Porta de outro equipamento caiu',
         'equipamento' => 'Equipamento sem resposta (OLT, ping, coleta)',
         'link_cheio' => 'Link acima do limite de uso',

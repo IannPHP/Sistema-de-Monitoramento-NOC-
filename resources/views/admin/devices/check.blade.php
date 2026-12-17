@@ -24,7 +24,7 @@
     </div>
     <div class="field"><label>Avisar como</label>
       <select name="checks[{{ $i }}][category]">
-        @foreach (\App\Models\Contact::EVENTS as $k => $label)
+        @foreach (array_diff_key(\App\Models\Contact::EVENTS, ['pppoe_cliente' => 1]) as $k => $label)
           <option value="{{ $k }}" @selected($v('category', 'equipamento') === $k)>{{ \App\Mail\AlarmeMail::TITLES[$k] }}</option>
         @endforeach
       </select>

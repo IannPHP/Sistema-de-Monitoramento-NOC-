@@ -25,6 +25,7 @@ class AlarmeMail extends Mailable
     public const TITLES = [
         'link' => 'Queda de link',
         'pppoe' => 'Queda em massa de PPPoE',
+        'pppoe_cliente' => 'Cliente PPPoE caiu',
         'porta' => 'Porta de equipamento caiu',
         'equipamento' => 'Equipamento sem resposta',
         'link_cheio' => 'Link acima do limite de uso',

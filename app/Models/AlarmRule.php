@@ -24,6 +24,7 @@ class AlarmRule extends Model
     public const RULES = [
         'link_caiu' => ['Porta do link caiu', 'RB MikroTik', 'desastre', 'A interface do link na RB ficou sem conexão.'],
         'pppoe_queda' => ['Queda em massa de PPPoE', 'RB MikroTik', 'desastre', 'Muitos clientes PPPoE caíram em poucos minutos (porcentagem e mínimo de clientes configurados na RB, em Equipamentos).'],
+        'pppoe_cliente' => ['Cliente PPPoE caiu', 'RB MikroTik', 'atencao', 'Um cliente PPPoE ficou desconectado por mais tempo que o configurado na RB (padrão 5 min). Abre um alarme por cliente e fecha quando ele volta.'],
         'pppoe_baixo' => ['Poucos clientes PPPoE online', 'RB MikroTik', 'atencao', 'Clientes PPPoE online abaixo do mínimo configurado na RB (só se o mínimo estiver preenchido).'],
         'rb_ping_perda' => ['Perda de pacotes no ping da RB', 'RB MikroTik', 'critico', 'O ping feito pela própria RB passou do limite de perda em 2 coletas seguidas.'],
         'rb_ping_latencia' => ['Latência alta no ping da RB', 'RB MikroTik', 'atencao', 'A latência média do ping feito pela RB passou do limite em 2 coletas seguidas (só se o limite estiver preenchido).'],

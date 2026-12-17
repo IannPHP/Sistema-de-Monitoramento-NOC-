@@ -169,6 +169,7 @@ class MikrotikRunner extends Runner
                 $offline++;
             }
         }
+        $this->clientAlarms($online, $now, $cfg);
         Store::setState($this->key('ppp_known'), $this->known, $now);
 
         return $offline;
@@ -233,6 +234,34 @@ class MikrotikRunner extends Runner
         Store::setState($this->key('ping'), $state, $now);
 
         return $samples;
+    }
+
+    /**
+     * Um alarme por cliente PPPoE desconectado há mais de "pppoe_client_down_min" minutos.
+     * Fecha sozinho quando o cliente volta; cliente que saiu da lista (cancelado) só some.
+     */
+    private function clientAlarms(array $online, int $now, array $cfg): void
+    {
+        $limit = $cfg['pppoe_client_down_min'] * 60;
+        foreach ($this->known as $u => $k) {
+            $key = 'ppp_'.$u;
+            $down = $limit > 0 && ! isset($online[$u]) && $now - $k['last'] >= $limit;
+            if (! $down && ! isset($this->flags[$key])) {
+                continue;   // cliente online que nunca alarmou: nada a fazer
+            }
+            $this->flag($key, $down, 'pppoe_cliente', "Cliente PPPoE {$u} caiu", "Cliente PPPoE {$u} voltou", 'pppoe_cliente',
+                ['Cliente' => $u, 'Último IP' => $k['address'] ?: '—', 'MAC' => $k['mac'] ?: '—',
+                    'Visto pela última vez' => (new \DateTime('@'.$k['last']))->setTimezone(new \DateTimeZone(config('noc.timezone')))->format('d/m/Y H:i')]);
+            if (! $down) {
+                unset($this->flags[$key]);
+            }
+        }
+        // saiu da lista de conhecidos (cancelado ou ignorado): tira o alarme sem avisar "voltou"
+        foreach (array_keys($this->flags) as $key) {
+            if (str_starts_with($key, 'ppp_') && ! isset($this->known[substr($key, 4)])) {
+                unset($this->flags[$key]);
+            }
+        }
     }
 
     private int $oltPingFails = 0;

@@ -114,6 +114,10 @@
       <div class="field"><label for="pppoe_min">Alarmar se ficar abaixo de (clientes online) <span class="hint">opcional</span></label>
         <input id="pppoe_min" name="pppoe_min" type="number" min="1" value="{{ $o('pppoe_min') }}" placeholder="Ex.: 50">
       </div>
+      <div class="field"><label for="pppoe_client_down_min">Alarmar cliente que cair por mais de (min)</label>
+        <input id="pppoe_client_down_min" name="pppoe_client_down_min" type="number" min="0" max="1440" value="{{ $o('pppoe_client_down_min', 5) }}">
+        <small>Um alarme por cliente PPPoE, que fecha quando ele volta. 0 = não alarmar cliente por cliente.</small>
+      </div>
       <div class="field"><label for="pppoe_offline_days">Tirar da lista de offline depois de (dias)</label>
         <input id="pppoe_offline_days" name="pppoe_offline_days" type="number" min="1" max="365" value="{{ $o('pppoe_offline_days', 30) }}">
         <small>Cliente que não conecta há mais tempo que isso conta como cancelado.</small>

@@ -31,7 +31,8 @@ class Monitor
         Notifier::alarm($level, $category, $source, $message, $details);
         Log::info("[{$level}] {$source}: {$message}");
         $a = config('noc.alerts');
-        if ($a['telegram_token'] && $a['telegram_chat_id'] && $level !== 'info') {
+        // queda de cada cliente PPPoE fica só na tela de alarmes e no e-mail de quem escolheu esse aviso
+        if ($a['telegram_token'] && $a['telegram_chat_id'] && $level !== 'info' && $category !== 'pppoe_cliente') {
             $icon = ['desastre' => '🔴', 'critico' => '🟠', 'atencao' => '🟡', 'ok' => '🟢'][$level] ?? '';
             try {
                 Http::timeout(10)->asForm()->post("https://api.telegram.org/bot{$a['telegram_token']}/sendMessage", [

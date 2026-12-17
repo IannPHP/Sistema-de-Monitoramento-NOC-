@@ -222,4 +222,21 @@ class PingPppoeTest extends TestCase
         $this->assertArrayNotHasKey('olt_ping_down', $this->active($r));
         $this->assertSame('192.168.0.88', Store::getState($d->key('rb'))[1]['olt_ping']['target']);
     }
+
+    public function test_alarma_cada_cliente_pppoe_que_cai(): void
+    {
+        $d = Device::create(['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22,
+            'options' => ['wan_interface' => 'ether2', 'pppoe_client_down_min' => 5, 'pppoe_drop_min' => 100]]);
+        $q = [$this->coleta(4), $this->coleta(3), $this->coleta(3), $this->coleta(4)];
+        $r = $this->runner($d, $q);
+        $r->tick(1000);
+        $r->tick(1015);                      // cli3 caiu agora: ainda não alarma
+        $this->assertArrayNotHasKey('ppp_cli3', $this->active($r));
+        $r->tick(1015 + 300);                // 5 min depois
+        $this->assertSame('atencao', $this->active($r)['ppp_cli3']);
+        $this->assertTrue(\DB::table('noc_events')->where('message', 'Cliente PPPoE cli3 caiu')->exists());
+        $r->tick(1015 + 315);                // voltou
+        $this->assertArrayNotHasKey('ppp_cli3', $this->active($r));
+        $this->assertTrue(\DB::table('noc_events')->where('message', 'Cliente PPPoE cli3 voltou')->exists());
+    }
 }

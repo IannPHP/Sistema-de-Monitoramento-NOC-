@@ -189,6 +189,7 @@ class DeviceController extends Controller
             'pppoe_drop_min' => 'nullable|integer|between:1,100000',
             'pppoe_min' => 'nullable|integer|between:1,100000',
             'pppoe_offline_days' => 'nullable|integer|between:1,365',
+            'pppoe_client_down_min' => 'nullable|integer|between:0,1440',
             'olt_ping_ip' => 'nullable|ipv4',
             'pons' => ['nullable', 'regex:/^[0-9\/ ,]+$/'],
             'poll_seconds' => 'nullable|integer|between:30,3600',
@@ -228,6 +229,7 @@ class DeviceController extends Controller
                 'pppoe_drop_min' => (int) ($v['pppoe_drop_min'] ?? 5),
                 'pppoe_min' => isset($v['pppoe_min']) ? (int) $v['pppoe_min'] : null,
                 'pppoe_offline_days' => (int) ($v['pppoe_offline_days'] ?? 30) ?: 30,
+                'pppoe_client_down_min' => isset($v['pppoe_client_down_min']) ? (int) $v['pppoe_client_down_min'] : 5,
                 'olt_ping_ip' => $v['olt_ping_ip'] ?? null]
             : array_filter(['pons' => $v['pons'] ?? '1,2,3,4', 'poll_seconds' => (int) ($v['poll_seconds'] ?? 120),
                 'weak_dbm' => (float) ($v['weak_dbm'] ?? -27), 'cmd_pre' => $v['cmd_pre'] ?? null,

@@ -86,6 +86,8 @@ class Device extends Model
             'pppoe_min' => $this->opt('pppoe_min') !== null ? (int) $this->opt('pppoe_min') : null,
             // cliente offline há mais dias que isso sai da lista de offline (cancelado)
             'pppoe_offline_days' => (int) $this->opt('pppoe_offline_days', 30),
+            // minutos desconectado até alarmar a queda de um cliente (0 = não alarma cliente por cliente)
+            'pppoe_client_down_min' => (int) $this->opt('pppoe_client_down_min', 5),
         ];
     }
 

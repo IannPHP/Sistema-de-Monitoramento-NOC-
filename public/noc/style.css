@@ -201,3 +201,17 @@ tr.offrow td { color: var(--muted); }
 tr.offrow td:nth-child(2) { color: var(--text); }
 .offtxt { color: #ff8b8c; font-weight: 600; }
 .legend.wrap { flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; }
+
+/* celular: título, logo e "Online" na 1ª linha; períodos numa linha inteira, alinhados e menores */
+@media (max-width: 760px) {
+  body > header .grow { display: none; }
+  body > header .live { margin-left: auto; font-size: 11px; white-space: nowrap; }
+  body > header .title b { font-size: 14px; }
+  body > header .dw { height: 26px; }
+  /* a linha dos períodos começa na borda, alinhada com os cartões (o cabeçalho tem recuo por causa do botão ☰) */
+  body > header .ranges { order: 10; width: calc(100% + 50px); max-width: none; margin: 6px 0 0 -50px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px; }
+  body > header .ranges button { padding: 5px 0; font-size: 12.5px; text-align: center; }
+  body > header .devsel { order: 11; width: calc(100% + 50px); margin-left: -50px; }
+  body > header .devsel select { flex: 1; max-width: none; }
+}
+@media (max-width: 380px) { body > header .live .hora { display: none; } }

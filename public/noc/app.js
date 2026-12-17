@@ -352,7 +352,7 @@
 
     const stale = o.age != null && o.age > o.poll_seconds * 4;
     $("dot").classList.toggle("stale", stale);
-    $("updated").textContent = (stale ? "dados atrasados · " : "ao vivo · ") + timeFmt.format(new Date());
+    $("updated").innerHTML = (stale ? "Atrasado" : "Online") + `<span class="hora"> · ${timeFmt.format(new Date())}</span>`;
   }
 
   // ---- tabela PPPoE (online e offline)

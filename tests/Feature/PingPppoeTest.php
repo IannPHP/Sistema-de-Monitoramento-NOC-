@@ -303,6 +303,16 @@ class PingPppoeTest extends TestCase
         $this->assertSame(['google.com', '8.8.8.8'], $cfg['ping_targets']);
         $this->assertSame([['Deco Sala', '10.11.12.3'], ['TP-Link Garagem', '10.11.12.7']], $cfg['equip_list']);
 
+        // atualizar só o usuário (Enter na senha) não apaga sites, equipamentos nem a porta
+        $this->artisan('noc:rb', ['nome' => 'RB Melazzi', '--usuario' => 'monitor'])
+            ->expectsQuestion('Senha do SSH da RB (Enter mantém a atual)', '')->assertSuccessful();
+        $d->refresh();
+        $cfg = $d->mikrotikConfig();
+        $this->assertSame(['monitor', 40123, 'segredo-123', '203.0.113.10'], [$d->username, $d->port, $d->password, $d->host]);
+        $this->assertSame(['google.com', '8.8.8.8'], $cfg['ping_targets']);
+        $this->assertCount(2, $cfg['equip_list']);
+        $this->assertSame('ether1 | LINK WEB', $cfg['wan_interface']);
+
         $this->artisan('noc:rb', ['nome' => 'X', '--host' => '1.2.3.4', '--equipamentos' => 'Mau=1.2.3.4; reboot'])->assertFailed();
     }
 }

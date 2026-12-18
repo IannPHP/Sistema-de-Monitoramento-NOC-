@@ -387,7 +387,7 @@
       box.querySelectorAll(".wanrow.xl").forEach((e) => e.remove());
       box.insertAdjacentHTML("beforeend", list.map((l) => `<div class="wanrow xl" data-sz="l:${esc(l.key)}">
         <div class="panel lpanel">
-          <h2><span class="ltag" id="xl-tag-${l.key}"></span><span class="ltt">Tráfego do link: <b>${l.icon && window.nocIcon ? nocIcon(l.icon) : ""}${esc(l.label)}</b></span><span class="xst" id="xl-st-${l.key}"></span>
+          <h2><span class="ltag" id="xl-tag-${l.key}"></span><span class="ltt"><b>${l.icon && window.nocIcon ? nocIcon(l.icon) : ""}${esc(l.label)}</b></span><span class="xst" id="xl-st-${l.key}"></span>
             <span class="hint right" id="xl-pp-${l.key}"></span></h2>
           <div class="lnow"><span class="dn">↓ Download: <b id="xl-dn-${l.key}">—</b></span><i>•</i><span class="up">↑ Upload: <b id="xl-up-${l.key}">—</b></span></div>
           <div class="chart tall" id="c-xl-${l.key}"></div>

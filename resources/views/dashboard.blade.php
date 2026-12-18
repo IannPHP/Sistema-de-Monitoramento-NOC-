@@ -89,7 +89,7 @@
     <div class="span-12 linkgrid" id="linkgrid">
     <div class="wanrow" data-sz="l:main">
       <div class="panel lpanel">
-        <h2><span class="ltag main" id="wantag">PRINCIPAL</span><span class="ltt">Tráfego do link: <b id="wanif2">—</b></span><span class="xst" id="wanst"></span>
+        <h2><span class="ltag main" id="wantag">PRINCIPAL</span><span class="ltt"><b id="wanif2">—</b></span><span class="xst" id="wanst"></span>
           <span class="hint right" id="wanhint"></span></h2>
         <div class="lnow"><span class="dn">↓ Download: <b id="bigdn">—</b></span><i>•</i><span class="up">↑ Upload: <b id="bigup">—</b></span></div>
         <div class="chart" id="c-wan"></div>

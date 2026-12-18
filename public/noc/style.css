@@ -490,7 +490,8 @@ body.editing .cards > .dropbefore { box-shadow: -4px 0 0 0 #3b70a2; }
 .sec-hidden { display: none !important; }
 body.editing .sec-hidden { display: block !important; opacity: .35; }
 body.editing main > section.grid > [data-sec] { position: relative; outline: 1px dashed rgba(59,112,162,.5); outline-offset: 2px; }
-.sec-tools { position: absolute; top: -12px; right: 10px; display: flex; gap: 4px; z-index: 3; }
+.sec-tools { position: absolute; top: -11px; right: 8px; display: flex; gap: 3px; z-index: 7; }
+.sec-tools button, .nc-tools button { padding: 1px 7px; font-size: 11px; line-height: 18px; min-width: 24px; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
 .nc-editbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px; z-index: 50; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   width: min(1100px, calc(100% - 24px)); padding: 10px 14px; background: #101722; border: 1px solid #3b70a2; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.5); font-size: 12.5px; color: var(--muted); }
 .nc-editbar[hidden] { display: none; }
@@ -597,3 +598,15 @@ body.editing [data-sz].sized { outline-color: #f59e0b; }
   .cards .nc-bar b { font-size: 20px; }
   main > section.grid > .linkgrid { order: -1 !important; }
 }
+
+/* edição: espaço em cima do bloco para os botões não ficarem por cima do título */
+body.editing main > section.grid > [data-sec] { margin-top: 8px; }
+body.editing main > section.grid > [data-sec] > h2:first-of-type, body.editing main > section.grid > [data-sec] > .panel > h2:first-of-type { padding-right: 86px; }
+/* painel estreito: some o que não cabe (Mín/Máx da legenda, textos de ajuda) e o título não quebra letra por letra */
+.panel { container-type: inline-size; }
+@container (max-width: 360px) {
+  .lgt th:nth-child(2), .lgt td:nth-child(2), .lgt th:nth-child(3), .lgt td:nth-child(3) { display: none; }
+  .panel > h2 .hint:not(.right) { display: none; }
+  .panel > h2 { font-size: 13px; }
+}
+.events li.empty { display: block; text-align: center; }

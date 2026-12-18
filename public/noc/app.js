@@ -109,6 +109,7 @@
   const colorOf = (el, i, def) => window.NocColors?.get(`${el}:${i}`) || def;
   // altura: a padrão ou a que o usuário arrastou no Editar layout (--chh no bloco)
   const chartH = (box) => parseFloat(getComputedStyle(box).getPropertyValue("--chh")) || box._baseH || CH;
+  const panelRO = new ResizeObserver(() => fitSoon());
   function makeChart(el, series, fmt, opts = {}) {
     const box = $(el);
     box._baseH = opts.height || CH;
@@ -153,6 +154,9 @@
     u._daily = !!opts.daily;
     charts[el] = u;
     // acompanha a largura do painel (zoom, menu recolhido, painel que aparece depois)
+    // o painel muda de altura depois (vizinho da linha carregou dados, bloco redimensionado): o gráfico se reajusta
+    const pan = box.closest(".panel");
+    if (pan && !pan._fitObs) { pan._fitObs = true; panelRO.observe(pan); }
     if (!box._ro) {
       box._ro = new ResizeObserver(() => {
         const c = charts[el], w = box.clientWidth;
@@ -341,13 +345,17 @@
     // 1) cada gráfico volta à altura base (padrão ou a arrastada); 2) se o painel ficou mais alto que o conteúdo
     // (a linha da grade tem um vizinho maior, ou o usuário aumentou o bloco), o gráfico estica e ocupa o espaço
     // em branco, dividido entre os gráficos do mesmo painel. Assim as informações acompanham o tamanho do quadro.
-    resizeAll() {
+    // o uPlot aplica o setSize num microtask: espera ele terminar antes de medir (senão mede o tamanho antigo)
+    async resizeAll() {
+      const run = ++fitRun;
       const list = Object.entries(charts).map(([id, u]) => ({ box: $(id), u })).filter((x) => x.box && x.u && x.box.offsetParent);
       list.forEach(({ box, u }) => {
         const w = box.clientWidth, h = chartH(box);
         if (w && (Math.abs(u.width - w) > 1 || Math.abs(u.height - h) > 1)) u.setSize({ width: w, height: h });
       });
       if (window.innerWidth <= 760) return;
+      await new Promise((r) => setTimeout(r, 0));
+      if (run !== fitRun) return;   // outra chamada começou: ela termina o trabalho
       const z = Number(document.documentElement.style.zoom) || 1;
       const byPanel = new Map();
       list.forEach((x) => { const p = x.box.closest(".panel"); if (p) (byPanel.get(p) || byPanel.set(p, []).get(p)).push(x); });
@@ -366,7 +374,7 @@
       grow.forEach(([items, add]) => items.forEach(({ box, u }) => u.setSize({ width: box.clientWidth, height: u.height + add })));
     },
   };
-  let fitT = 0;
+  let fitT = 0, fitRun = 0;
   function fitSoon() { clearTimeout(fitT); fitT = setTimeout(() => window.NocCharts.resizeAll(), 150); }
   function renderLinks(list) {
     // links lado a lado: o principal e os extras dividem a largura e se ajustam (no celular, um embaixo do outro)

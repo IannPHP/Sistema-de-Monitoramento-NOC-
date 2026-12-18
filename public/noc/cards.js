@@ -275,7 +275,9 @@
     document.body.classList.add("resizing");
     const mv = (ev) => {
       const dx = (ev.clientX - x0) / z, dy = (ev.clientY - y0) / z;
-      w = Math.max(1, Math.min(g.cols, Math.round((w0 + dx + g.gap) / (g.colW + g.gap))));
+      // não deixa ficar estreito demais para as informações (mínimo ~240px)
+      const minCols = Math.min(g.cols, Math.max(1, Math.ceil((240 + g.gap) / (g.colW + g.gap))));
+      w = Math.max(minCols, Math.min(g.cols, Math.round((w0 + dx + g.gap) / (g.colW + g.gap))));
       el.style.gridColumn = `span ${w}`;
       el.dataset.w = w;
       if (chart) { h = Math.round(Math.max(80, ch0 + dy)); el.style.setProperty("--chh", h + "px"); }
@@ -421,10 +423,10 @@
       el.classList.toggle("sec-hidden", !!(s && s.hidden));
       let t = el.querySelector(":scope > .sec-tools");
       if (editing && !t) {
-        el.insertAdjacentHTML("afterbegin", `<div class="sec-tools"><button type="button" data-s="up" title="Subir">▲</button><button type="button" data-s="down" title="Descer">▼</button><button type="button" data-s="hide"></button></div>`);
+        el.insertAdjacentHTML("afterbegin", `<div class="sec-tools"><button type="button" data-s="up" title="Subir">▲</button><button type="button" data-s="down" title="Descer">▼</button><button type="button" data-s="hide" title="Esconder"></button></div>`);
         t = el.querySelector(":scope > .sec-tools");
       }
-      if (t) { if (!editing) t.remove(); else t.querySelector('[data-s="hide"]').textContent = s && s.hidden ? "Mostrar" : "Esconder"; }
+      if (t) { if (!editing) t.remove(); else { const hb = t.querySelector('[data-s="hide"]'); hb.textContent = s && s.hidden ? "👁" : "⦸"; hb.title = s && s.hidden ? "Mostrar" : "Esconder"; } }
     });
   }
   function secOrderList() {

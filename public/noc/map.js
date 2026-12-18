@@ -127,9 +127,13 @@
     let x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad + 30;
     // mantém a proporção da área do mapa na tela
     const box = stage.getBoundingClientRect();
-    const ar = box.width / Math.max(1, box.height);
+    // a legenda aberta fica no canto direito: o mapa se encaixa ao lado dela (no computador)
+    const key = $("mpKey");
+    const kw = key && key.classList.contains("open") && box.width > 760 ? key.offsetWidth + 16 : 0;
+    const ar = (box.width - kw) / Math.max(1, box.height);
     let w = x1 - x0, h = y1 - y0;
     if (w / h < ar) { const nw = h * ar; x0 -= (nw - w) / 2; w = nw; } else { const nh = w / ar; y0 -= (nh - h) / 2; h = nh; }
+    if (kw) w *= box.width / (box.width - kw);
     vb = { x: x0, y: y0, w, h };
     setViewBox();
   }
@@ -175,8 +179,111 @@
 
   let st = {};
   let depth = {};
+  let linkPick = {};  // cor escolhida para cada linha (e o motivo), para o painel lateral
+  let nodePick = {};
   const red = (id) => st[id] === "down" || st[id] === "cut";
   const linkCls = (l) => (red(l.a) || red(l.b) ? "down" : st[l.a] === "up" || st[l.b] === "up" ? "up" : "unk");
+
+  /* ---------- legenda de cores (estilo Zabbix): cada cor tem nome, significado e a condição que ela marca ---------- */
+  // [código, nome no formulário, unidade do valor ("" = sem valor)]
+  const CONDS = [["down", "Caiu (DOWN)", ""], ["sat", "Tráfego saturado (% da capacidade)", "%"], ["loss", "Perda de pacotes", "%"],
+    ["lat", "Latência alta", "ms"], ["bps", "Tráfego acima de", "Mbps"], ["up", "No ar (UP)", ""], ["unk", "Sem monitoramento", ""],
+    ["none", "Só cor (para escolher na linha ou no host)", ""]];
+  const ALERT = new Set(["down", "sat", "loss", "lat", "bps"]);
+  const DEF_LEGEND = [
+    { id: "down", name: "Caiu", color: "#ff4d4f", desc: "Sem resposta ou porta/link DOWN", cond: "down", val: 0, on: "all" },
+    { id: "sat", name: "90% da capacidade", color: "#ff8c1a", desc: "Tráfego perto do limite do link", cond: "sat", val: 90, on: "all" },
+    { id: "loss", name: "Perda de pacotes", color: "#ffd23f", desc: "Ping com perda", cond: "loss", val: 5, on: "all" },
+    { id: "lat", name: "Latência alta", color: "#c77dff", desc: "Ping demorando", cond: "lat", val: 100, on: "all" },
+    { id: "up", name: "No ar", color: "#4fb8f5", desc: "Funcionando normal", cond: "up", val: 0, on: "all" },
+    { id: "unk", name: "Sem monitoramento", color: "#5b6575", desc: "Sem leitura", cond: "unk", val: 0, on: "all" },
+  ];
+  const PRESETS = [["#3ddc84", "Verde"], ["#22d3ee", "Ciano"], ["#2f6bff", "Azul"], ["#9aa4b2", "Cinza"], ["#ffffff", "Branco"], ["#ff5fa2", "Rosa"]];
+  const FALLBACK = { up: "#4fb8f5", down: "#ff4d4f", unk: "#5b6575" };
+  const legend = () => cur().legend || DEF_LEGEND;
+  const condOf = (c) => CONDS.find((x) => x[0] === c) || CONDS[CONDS.length - 1];
+  const condText = (e) => { const c = condOf(e.cond); return c[2] ? `${c[1].replace(/ \(.*\)$/, "")} ≥ ${e.val} ${c[2]}` : c[1].replace(/ \(.*\)$/, ""); };
+
+  // "10 Gbps", "1G", "100Mbps", "500" (sem unidade = Mbps) → bps
+  function parseRate(s) {
+    const m = /([\d.,]+)\s*([kmgt])?/i.exec(String(s || ""));
+    if (!m) return null;
+    const v = parseFloat(m[1].replace(",", "."));
+    return v > 0 ? v * { k: 1e3, m: 1e6, g: 1e9, t: 1e12 }[(m[2] || "m").toLowerCase()] : null;
+  }
+
+  // perda, latência e tráfego do que monitora o host (mesma ligação do "Monitorado por")
+  function refMetrics(ref, ip, port) {
+    const o = ov || {};
+    const by = (list, key, val) => (list || []).find((x) => String(x[key]) === String(val));
+    const pm = (p) => (p ? { loss: p.loss, rtt: p.rtt } : {});
+    const mx = (a, b) => (a == null && b == null ? null : Math.max(Number(a) || 0, Number(b) || 0));
+    const [k, ...rest] = String(ref || "").split(":"); const v = rest.join(":");
+    if (ref === "wan") return o.wan ? { ...pm(o.wan.ping), bps: mx(o.wan.rx_bps, o.wan.tx_bps), cap: o.wan.capacity_bps || parseRate(o.wan.link_rate) } : {};
+    if (ref === "olt") return { ...pm(o.olt_ping), bps: o.olt_traffic ? mx(o.olt_traffic.down_bps, o.olt_traffic.up_bps) : null };
+    if (k === "link") { const l = by(o.links, "interface", v); return l ? { ...pm(l.ping), bps: mx(l.rx_bps, l.tx_bps), cap: parseRate(l.link_rate) } : {}; }
+    if (k === "port") { const p = by(o.ports, "interface", v); return p ? { bps: mx(p.rx_bps, p.tx_bps), cap: parseRate(p.link_rate) } : {}; }
+    if (k === "equip") { const e = by(o.equip, "target", v); return e ? { ...pm(e), bps: mx(e.down_bps, e.up_bps) } : {}; }
+    if (k === "ping") return pm(by(o.rbping, "target", v));
+    if (k === "host") {
+      const h = by(o.others, "id", v);
+      const c = h && (h.checks || []).find((x) => x.type === "ping" && x.value != null);
+      return c ? { rtt: Number(c.value) } : {};
+    }
+    if (!ref && ip) {
+      if (by(o.equip, "target", ip)) return refMetrics("equip:" + ip);
+      if (by(o.rbping, "target", ip)) return refMetrics("ping:" + ip);
+      if (o.olt_ping && o.olt_ping.target === ip) return pm(o.olt_ping);
+    }
+    if (!ref && port) {
+      if (by(o.ports, "interface", port)) return refMetrics("port:" + port);
+      if (by(o.links, "interface", port)) return refMetrics("link:" + port);
+      if (o.wan && o.wan.interface === port) return refMetrics("wan");
+    }
+    return {};
+  }
+
+  // a linha mede pelo tráfego escolhido nela e pelo host da ponta (o mais longe da RB)
+  function linkMetrics(l) {
+    const a = nodeById(l.a), b = nodeById(l.b);
+    const far = (depth[l.a] ?? 99) > (depth[l.b] ?? 99) ? a : b;
+    const fm = far ? refMetrics(far.ref, far.ip, far.port) : {};
+    const tm = l.traffic ? refMetrics(l.traffic) : fm;
+    const cap = (l.cap ? l.cap * 1e6 : null) || parseRate(l.speed) || tm.cap || fm.cap || null;
+    return { loss: fm.loss ?? tm.loss, rtt: fm.rtt ?? tm.rtt, bps: tm.bps ?? fm.bps, cap };
+  }
+
+  // cor da linha ou do host: 1º alerta da legenda que bater (de cima para baixo), depois a cor escolhida à mão, depois No ar / Sem monitoramento
+  function pick(kind, status, mt, own) {
+    const L = legend().filter((e) => e.on === "all" || e.on === kind);
+    const sat = mt.bps != null && mt.cap ? (mt.bps / mt.cap) * 100 : null;
+    const alive = status !== "down";
+    const hit = (e) => {
+      const v = Number(e.val) || 0;
+      switch (e.cond) {
+        case "down": return status === "down";
+        case "sat": return alive && sat != null && sat >= v;
+        case "loss": return alive && mt.loss != null && mt.loss >= v && mt.loss > 0;
+        case "lat": return alive && mt.rtt != null && mt.rtt >= v;
+        case "bps": return alive && mt.bps != null && mt.bps / 1e6 >= v;
+        case "up": return status === "up";
+        case "unk": return status === "unk";
+        default: return false;
+      }
+    };
+    const al = L.find((e) => ALERT.has(e.cond) && hit(e));
+    if (al) return { color: al.color, entry: al, sat };
+    if (own) return { color: own, entry: legend().find((e) => e.color === own && !ALERT.has(e.cond)) || null, sat };
+    const base = L.find((e) => !ALERT.has(e.cond) && hit(e));
+    return { color: base ? base.color : FALLBACK[status] || FALLBACK.unk, entry: base || null, sat };
+  }
+
+  // velocidade da animação: mais tráfego, pacotes mais rápidos (0 a 1)
+  function intensity(mt) {
+    if (mt.bps == null) return 0.3;
+    const k = (Math.log10(Math.max(1, mt.bps)) - 4) / 5;
+    return Math.max(0.1, Math.min(1, mt.cap ? Math.max(k, mt.bps / mt.cap) : k));
+  }
 
   // distância de cada host até a RB: a animação do tráfego sai dela para as pontas
   function depths(m) {
@@ -212,8 +319,13 @@
       const on = sel && sel.kind === "link" && sel.id === l.id;
       // sentido da animação: do host mais perto da RB para o mais longe
       const rev = (depth[l.a] ?? 99) > (depth[l.b] ?? 99);
-      L += `<g class="mp-link ${cls}${on ? " sel" : ""}" data-link="${esc(l.id)}"><path class="hit" d="${d}"/><path class="ln" d="${d}"/>`
-        + (cls === "up" ? `<path class="flow${rev ? " rev" : ""}" d="${d}"/>` : "");
+      const mt = linkMetrics(l), pk = pick("links", cls, mt, l.color);
+      linkPick[l.id] = { ...pk, mt };
+      // tráfego passando: tubo com brilho, pacotes correndo e um pulso que percorre a linha toda (mais tráfego = mais rápido)
+      const ki = intensity(mt);
+      L += `<g class="mp-link ${cls}${on ? " sel" : ""}${rev ? " rev" : ""}" data-link="${esc(l.id)}" data-k="${ki.toFixed(2)}" style="--c:${pk.color};--fd:${(1.5 - 1.1 * ki).toFixed(2)}s">`
+        + `<path class="hit" d="${d}"/>` + (cls === "up" ? `<path class="pipe" d="${d}"/>` : "") + `<path class="ln" d="${d}"/>`
+        + (cls === "up" ? `<path class="flow" d="${d}"/><path class="comet" pathLength="100" d="${d}"/>` : "");
       const off = l.bo || [0, 0];
       const mx = mid[0] + off[0], my = mid[1] + off[1];
       if (l.traffic) {
@@ -229,7 +341,7 @@
         if (show.includes("up")) rows.push(["↑ Upload: " + fmtBps(t.up), "up"]);
         const k = (l.bs || 100) / 100, lh = 16 * k;
         const w = l.bw ? l.bw : Math.max(...rows.map((r) => r[0].length)) * 7.4 * k + 18, h = rows.length * lh + 10 * k;
-        B += `<g class="mp-box ${cls}${on ? " sel" : ""}${l.bw ? " fixed" : ""}" data-link="${esc(l.id)}" data-box="1" transform="translate(${mx - w / 2} ${my - h / 2})" style="font-size:${12 * k}px"><rect width="${w}" height="${h}" rx="${4 * k}"/>`
+        B += `<g class="mp-box ${cls}${on ? " sel" : ""}${l.bw ? " fixed" : ""}" data-link="${esc(l.id)}" data-box="1" transform="translate(${mx - w / 2} ${my - h / 2})" style="font-size:${12 * k}px;--c:${pk.color}"><rect width="${w}" height="${h}" rx="${4 * k}"/>`
           + rows.map((r, i) => `<text x="${w / 2}" y="${(i + 1) * lh}" text-anchor="middle" class="${r[1]}">${esc(r[0])}</text>`).join("") + "</g>";
       } else if (l.label) {
         L += `<text class="ll" x="${mx}" y="${my - 6}" text-anchor="middle">${esc(l.label)}</text>`;
@@ -246,6 +358,14 @@
       }
     });
     $("gL").innerHTML = L; $("gB").innerHTML = B; $("gH").innerHTML = H;
+    // o pulso anda em px/s (linha longa demora mais) e cada linha começa num ponto diferente
+    $("gL").querySelectorAll(".mp-link .comet").forEach((c, i) => {
+      let len = 300;
+      try { len = c.parentNode.querySelector(".ln").getTotalLength() || len; } catch (e) { /* sem layout ainda */ }
+      const dur = Math.max(0.8, len / (140 + 520 * Number(c.parentNode.dataset.k || 0.3)));
+      c.style.animationDuration = dur.toFixed(2) + "s";
+      c.style.animationDelay = (-((i * 0.61) % 1) * dur).toFixed(2) + "s";
+    });
     // largura automática: ajusta ao texto de verdade
     $("gB").querySelectorAll(".mp-box:not(.fixed)").forEach((g) => {
       const texts = [...g.querySelectorAll("text")];
@@ -265,7 +385,8 @@
     const m = cur();
     st = statuses(m);
     depth = depths(m);
-    let N = "";
+    let N = "", rootColor = FALLBACK.up;
+    nodePick = {}; linkPick = {};
     m.nodes.forEach((n) => {
       const s = st[n.id];
       const on = (sel && sel.kind === "node" && sel.id === n.id) || linkFrom === n.id ? " sel" : "";
@@ -273,8 +394,11 @@
       const tip = `${n.label || ""}${sub ? "\n" + sub : ""}\n${describe(n, s)}`;
       const root = n.ref === "rb";
       const sz = root ? S + 10 : S;
-      N += `<g class="mp-node ${s}${on}${root ? " root" : ""}" data-node="${esc(n.id)}" transform="translate(${n.x} ${n.y})">`
-        + `<title>${esc(tip)}</title>`
+      const mt = refMetrics(n.ref, n.ip, n.port), pk = pick("hosts", s === "cut" ? "down" : s, mt, n.color);
+      nodePick[n.id] = { ...pk, mt };
+      if (root) rootColor = pk.color;
+      N += `<g class="mp-node ${s}${on}${root ? " root" : ""}" data-node="${esc(n.id)}" transform="translate(${n.x} ${n.y})" style="--c:${pk.color}">`
+        + `<title>${esc(tip + (pk.entry ? "\nCor: " + pk.entry.name : ""))}</title>`
         + (root ? `<circle class="glow" r="${sz * 1.5}"/>` : "")
         + `<rect class="halo" x="${-sz / 2 - 7}" y="${-sz / 2 - 7}" width="${sz + 14}" height="${sz + 14}" rx="14"/>`
         + `<rect class="disc" x="${-sz / 2}" y="${-sz / 2}" width="${sz}" height="${sz}" rx="10"/>`
@@ -283,14 +407,29 @@
         + (sub ? `<text class="ns" y="${sz / 2 + 36}" text-anchor="middle">${esc(sub)}</text>` : "")
         + "</g>";
     });
-    svg.innerHTML = `<defs><radialGradient id="mpGlow"><stop offset="0" stop-color="#2aa9ff" stop-opacity=".45"/><stop offset="1" stop-color="#2aa9ff" stop-opacity="0"/></radialGradient>`
-      + `<radialGradient id="mpGlowRed"><stop offset="0" stop-color="#ff4d4f" stop-opacity=".5"/><stop offset="1" stop-color="#ff4d4f" stop-opacity="0"/></radialGradient></defs>`
+    svg.innerHTML = `<defs><radialGradient id="mpGlow"><stop offset="0" stop-color="${rootColor}" stop-opacity=".45"/><stop offset="1" stop-color="${rootColor}" stop-opacity="0"/></radialGradient></defs>`
       + `<g id="gL"></g><g id="gN">${N}</g><g id="gB"></g><g id="gH"></g>`;
     drawLinks();
     $("mpEmpty").hidden = m.nodes.length > 0;
+    renderKey();
     if (keepSide) return;
     if (sel) renderSide(); else side.hidden = true;
   }
+
+  // legenda sobre o mapa (canto de baixo), igual para todos; recolhe e lembra no navegador
+  function renderKey() {
+    const el = $("mpKey");
+    if (!el) return;
+    const open = localStorage.getItem("nocMapKey") !== null ? localStorage.getItem("nocMapKey") === "1" : window.innerWidth > 760;
+    el.classList.toggle("open", open);
+    el.innerHTML = `<button type="button" class="mp-key-h" data-key-toggle>Legenda <span>${open ? "▾" : "▸"}</span></button>`
+      + (open ? `<div class="mp-key-l">${legend().map((e) => `<div class="it" title="${esc(condText(e))}"><i style="background:${e.color};color:${e.color}"></i><span><b>${esc(e.name)}</b>${e.desc ? `<small>${esc(e.desc)}</small>` : ""}</span></div>`).join("")}</div>` : "");
+  }
+  $("mpKey")?.addEventListener("click", (ev) => {
+    if (!ev.target.closest("[data-key-toggle]")) return;
+    localStorage.setItem("nocMapKey", $("mpKey").classList.contains("open") ? "0" : "1");
+    renderKey(); fit();
+  });
 
   /* ---------- painel lateral (detalhes / edição) ---------- */
 
@@ -321,9 +460,49 @@
     return opts.map(([v, t]) => `<option value="${esc(v)}"${v === (curT || "") ? " selected" : ""}>${esc(t)}</option>`).join("");
   }
 
+  // cor de agora e o motivo (qual cor da legenda), com perda/latência/uso quando houver
+  function colorInfo(pk) {
+    if (!pk) return "";
+    const mt = pk.mt || {};
+    const vals = [mt.loss != null ? `perda ${mt.loss}%` : "", mt.rtt != null ? `${Math.round(mt.rtt)} ms` : "",
+      pk.sat != null ? `${Math.round(pk.sat)}% da capacidade` : mt.bps != null ? fmtBps(mt.bps) : ""].filter(Boolean).join(" · ");
+    return `<div class="mp-cur"><i style="background:${pk.color}"></i><span>${esc(pk.entry ? pk.entry.name : "Cor escolhida")}${vals ? `<small>${esc(vals)}</small>` : ""}</span></div>`;
+  }
+  // escolha de cor da linha/host: automática (pela legenda), uma cor da legenda ou qualquer outra
+  function colorField(obj) {
+    const seen = new Set();
+    // cores da legenda que não são alerta (ex.: Transporte, Infovia) e algumas prontas
+    const opts = legend().filter((e) => !ALERT.has(e.cond)).map((e) => [e.color, e.name]).concat(PRESETS);
+    if (obj.color) opts.push([obj.color, "Cor escolhida"]);
+    const sw = opts.filter(([c]) => !seen.has(c) && seen.add(c))
+      .map(([c, n]) => `<button type="button" class="sw${obj.color === c ? " on" : ""}" data-color="${c}" title="${esc(n)}" style="--c:${c}"></button>`).join("");
+    return `<div class="mp-colf"><span>Cor quando no ar</span><div class="mp-sw">
+      <button type="button" class="auto${obj.color ? "" : " on"}" data-color="">Automática</button>${sw}
+      <input type="color" data-f="color" value="${obj.color || "#4fb8f5"}" title="Outra cor"></div>
+      <small>As cores de alerta da legenda (caiu, perda, latência, saturação) passam por cima desta.</small></div>`;
+  }
+
+  function legendSide() {
+    const L = draft.legend;
+    side.hidden = false;
+    side.innerHTML = `<div class="mp-sh"><b>Legenda de cores</b><button type="button" class="x" data-close>×</button></div>
+      <p class="mp-muted">Cada cor tem um nome, o significado e o que ela marca. A linha ou o host fica com a primeira cor de alerta, de cima para baixo, que bater.</p>
+      ${L.map((e, i) => { const u = condOf(e.cond)[2]; return `<div class="mp-lg" data-i="${i}">
+        <div class="mp-lg-h"><input type="color" data-lg="color" value="${e.color}" title="Cor"><input data-lg="name" maxlength="40" value="${esc(e.name)}" placeholder="Nome">
+          <button type="button" data-lg-mv="-1" title="Subir (mais prioridade)"${i ? "" : " disabled"}>↑</button><button type="button" data-lg-mv="1" title="Descer"${i < L.length - 1 ? "" : " disabled"}>↓</button><button type="button" class="del" data-lg-del title="Apagar">×</button></div>
+        <div class="mp-lg-r"><select data-lg="cond">${CONDS.map(([c, n]) => `<option value="${c}"${c === e.cond ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
+        <div class="mp-lg-r">${u ? `<span>a partir de</span><input type="number" data-lg="val" min="0" step="any" value="${e.val}"><span>${u}</span>` : ""}<select data-lg="on"><option value="all"${e.on === "all" ? " selected" : ""}>Linhas e hosts</option><option value="links"${e.on === "links" ? " selected" : ""}>Só linhas</option><option value="hosts"${e.on === "hosts" ? " selected" : ""}>Só hosts</option></select></div>
+        <input data-lg="desc" maxlength="80" value="${esc(e.desc || "")}" placeholder="Significado (aparece na legenda)">
+      </div>`; }).join("")}
+      ${L.length < 20 ? `<button type="button" class="btn sec sm" data-lg-add>+ Nova cor</button>` : ""}
+      <p class="mp-muted">Saturação usa a capacidade da linha (campo na ligação, a velocidade SPEED ou a do link). Perda e latência vêm do ping que a RB ou o host já fazem. <a href="#" data-lg-reset>Voltar para a legenda padrão</a></p>`;
+  }
+
   function renderSide() {
     const m = cur();
     const st = statuses(m);
+    side.classList.toggle("wide", sel.kind === "legend");
+    if (sel.kind === "legend") { if (editing) legendSide(); else { sel = null; side.hidden = true; } return; }
     if (sel.kind === "link") {
       const l = m.links.find((x) => x.id === sel.id);
       if (!l) { sel = null; side.hidden = true; return; }
@@ -332,9 +511,12 @@
       const t = l.traffic ? traffic(l.traffic) || {} : null;
       side.innerHTML = `<div class="mp-sh"><b>Ligação</b><button type="button" class="x" data-close>×</button></div>
         <p class="mp-muted">${esc(a?.label || "?")} ⟷ ${esc(b?.label || "?")}</p>
+        ${colorInfo(linkPick[l.id])}
         ${t && !editing ? `<div class="mp-kv"><span>TX</span><b>${fmtBps(t.tx)}</b></div><div class="mp-kv"><span>RX</span><b>${fmtBps(t.rx)}</b></div>
           <div class="mp-kv"><span>↓ Download</span><b>${fmtBps(t.down)}</b></div><div class="mp-kv"><span>↑ Upload</span><b>${fmtBps(t.up)}</b></div>` : ""}
         ${editing ? `<label>Nome da rota<input data-f="label" maxlength="40" value="${esc(l.label || "")}" placeholder="Ex.: DC x POP Centro"></label>
+        ${colorField(l)}
+        <label>Capacidade da linha (Mbps)<input type="number" data-f="cap" min="0" step="any" value="${l.cap || ""}" placeholder="${(() => { const c = (linkPick[l.id] && linkPick[l.id].mt.cap) || null; return c ? "auto: " + Math.round(c / 1e6) + " Mbps" : "Ex.: 1000 (para a cor de saturação)"; })()}"></label>
         <label>Tráfego na linha<select data-f="traffic">${trafficOptions(l.traffic)}</select></label>
         ${l.traffic ? `<label>Velocidade (SPEED)<input data-f="speed" maxlength="20" value="${esc(l.speed || "")}" placeholder="Ex.: 10 Gbps (vazio = a do link)"></label>
         <fieldset class="mp-fields"><legend>O que aparece no quadro</legend>
@@ -358,6 +540,7 @@
     if (!editing) {
       side.innerHTML = `<div class="mp-sh"><span class="mp-ico ${s}">${window.nocIcon(n.icon, "eqico")}</span><b>${esc(n.label || "Host")}</b><button type="button" class="x" data-close>×</button></div>
         <div class="mp-st ${s}">${label}</div>
+        ${colorInfo(nodePick[n.id])}
         ${n.ip ? `<div class="mp-kv"><span>IP</span><b>${esc(n.ip)}</b></div>` : ""}
         ${n.port ? `<div class="mp-kv"><span>Porta</span><b>${esc(n.port)}</b></div>` : ""}
         <pre class="mp-desc">${esc(describe(n, s))}</pre>`;
@@ -371,6 +554,7 @@
       <label>Monitorado por<select data-f="ref">${refOptions(n.ref)}</select></label>
       <label>IP<input data-f="ip" maxlength="80" value="${esc(n.ip || "")}" placeholder="Ex.: 10.0.0.2"></label>
       <label>Porta<input data-f="port" maxlength="60" value="${esc(n.port || "")}" placeholder="Ex.: ether5"></label>
+      ${colorField(n)}
       <p class="mp-muted">Fica vermelho quando o que está em "Monitorado por" cai. Sem escolha, o mapa procura o IP ou a porta entre o que a RB e os hosts já acompanham.</p>
       <div class="mp-row">
         <button type="button" class="btn sec sm" data-link-from>⟷ Ligar a outro</button>
@@ -379,6 +563,15 @@
   }
 
   side.addEventListener("input", (ev) => {
+    const lg = ev.target.dataset.lg;
+    if (lg && editing) {
+      const e = draft.legend[Number(ev.target.closest("[data-i]").dataset.i)];
+      if (!e) return;
+      e[lg] = lg === "val" ? Math.max(0, Number(ev.target.value) || 0) : ev.target.value;
+      dirty = true;
+      if (lg === "cond") { const u = condOf(e.cond)[2]; if (u && !e.val) e.val = { "%": 90, ms: 100, Mbps: 100 }[u]; render(); } else renderNodesOnly();
+      return;
+    }
     const f = ev.target.dataset.f;
     const showKey = ev.target.dataset.show;
     if ((!f && !showKey) || !editing || !sel) return;
@@ -396,6 +589,11 @@
       else { obj.bs = v; const sm = ev.target.parentElement.querySelector("small"); if (sm) sm.textContent = v + "%"; }
       dirty = true; renderNodesOnly(); return;
     }
+    if (f === "cap") {
+      const v = Number(ev.target.value) || 0;
+      if (v > 0) obj.cap = v; else delete obj.cap;
+      dirty = true; renderNodesOnly(); return;
+    }
     obj[f] = ev.target.value;
     if (f === "ref") {
       // ao escolher o que monitora, preenche nome, IP e porta que estiverem vazios
@@ -408,13 +606,35 @@
       if (kind === "ping") obj.ip = obj.ip || val;
     }
     dirty = true;
-    const keep = f === "label" || f === "ip" || f === "port" || f === "speed";
+    const keep = f === "label" || f === "ip" || f === "port" || f === "speed" || f === "color";
     if (keep) { renderNodesOnly(); } else { render(); }
   });
   // texto digitado: redesenha o mapa sem refazer o formulário (não perde o cursor)
   function renderNodesOnly() { render(true); }
 
   side.addEventListener("click", (ev) => {
+    if (editing && sel && sel.kind === "legend") {
+      const L = draft.legend;
+      const row = ev.target.closest("[data-i]"), i = row ? Number(row.dataset.i) : -1;
+      const mv = ev.target.closest("[data-lg-mv]");
+      if (mv) { const j = i + Number(mv.dataset.lgMv); if (j >= 0 && j < L.length) { [L[i], L[j]] = [L[j], L[i]]; dirty = true; render(); } return; }
+      if (ev.target.closest("[data-lg-del]")) { L.splice(i, 1); dirty = true; render(); return; }
+      if (ev.target.closest("[data-lg-add]")) {
+        L.push({ id: "c" + Date.now().toString(36), name: "Nova cor", color: "#3ddc84", desc: "", cond: "none", val: 0, on: "all" });
+        dirty = true; render(); side.querySelector(".mp-lg:last-of-type [data-lg=name]")?.select(); return;
+      }
+      if (ev.target.closest("[data-lg-reset]")) {
+        ev.preventDefault();
+        if (confirm("Trocar a legenda deste mapa pela padrão?")) { draft.legend = JSON.parse(JSON.stringify(DEF_LEGEND)); dirty = true; render(); }
+        return;
+      }
+    }
+    const sw = ev.target.closest("[data-color]");
+    if (sw && editing && sel) {
+      const obj = sel.kind === "node" ? nodeById(sel.id) : draft.links.find((x) => x.id === sel.id);
+      if (obj) { if (sw.dataset.color) obj.color = sw.dataset.color; else delete obj.color; dirty = true; render(); }
+      return;
+    }
     if (ev.target.closest("[data-box-center]")) {
       ev.preventDefault();
       const l = draft.links.find((x) => x.id === sel.id); if (l) { delete l.bo; dirty = true; render(); }
@@ -601,6 +821,7 @@
     $("mpEdit").onclick = () => setEditing(true);
     $("mpCancel").onclick = () => { if (!dirty || confirm("Descartar as mudanças deste mapa?")) setEditing(false); };
     $("mpLinkMode").onclick = () => setLinkMode(!linkMode);
+    $("mpLegend").onclick = () => { setLinkMode(false); sel = { kind: "legend" }; render(); };
     $("mpName").oninput = () => { dirty = true; };
     const pal = $("mpPalette");
     pal.innerHTML = Object.entries(window.NOC_ICONS).map(([k, v]) => `<button type="button" data-icon="${k}" title="${esc(v[0])}">${window.nocIcon(k, "eqico")}<span>${esc(v[0])}</span></button>`).join("");
@@ -643,7 +864,7 @@
       });
       if (!r.ok) throw new Error(r.status === 422 ? "confira o nome do mapa" : "erro " + r.status);
       const j = await r.json();
-      map = { w: j.w, h: j.h, nodes: j.nodes, links: j.links };
+      map = { w: j.w, h: j.h, nodes: j.nodes, links: j.links, legend: j.legend || JSON.parse(JSON.stringify(DEF_LEGEND)) };
       const tab = document.querySelector(".mp-tabs a.on"); if (tab) tab.textContent = j.name;
       document.title = document.title.replace(/^[^·]*·/, j.name + " ·");
       setEditing(false);
@@ -679,7 +900,8 @@
   (async function init() {
     const r = await fetch(CFG.url, { headers: { Accept: "application/json" } });
     const j = await r.json();
-    map = { w: j.w, h: j.h, nodes: j.nodes || [], links: j.links || [] };
+    map = { w: j.w, h: j.h, nodes: j.nodes || [], links: j.links || [], legend: j.legend || JSON.parse(JSON.stringify(DEF_LEGEND)) };
+    renderKey();
     fit();
     render();
     loadOverview();

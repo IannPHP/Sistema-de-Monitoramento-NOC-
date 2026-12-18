@@ -29,7 +29,11 @@ class MapController extends Controller
 
     public function data(NetMap $map)
     {
-        return ['id' => $map->id, 'name' => $map->name] + ($map->data ?: ['w' => MapBuilder::W, 'h' => 900, 'nodes' => [], 'links' => []]);
+        $data = $map->data ?: ['w' => MapBuilder::W, 'h' => 900, 'nodes' => [], 'links' => []];
+        // mapas de antes da legenda ganham a padrão
+        $data['legend'] = NetMap::cleanLegend($data['legend'] ?? null);
+
+        return ['id' => $map->id, 'name' => $map->name] + $data;
     }
 
     public function save(Request $request, NetMap $map)
@@ -54,7 +58,8 @@ class MapController extends Controller
     /** Refaz o mapa a partir da RB (perde o que foi mexido à mão: a tela pede confirmação). */
     public function generate(NetMap $map)
     {
-        $map->update(['data' => $this->build()]);
+        // refaz hosts e linhas, mas a legenda de cores fica
+        $map->update(['data' => ['legend' => NetMap::cleanLegend($map->data['legend'] ?? null)] + $this->build()]);
 
         return redirect()->route('maps.show', $map)->with('ok', 'Mapa refeito a partir da RB.');
     }

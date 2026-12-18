@@ -15,9 +15,6 @@
 <header>
   <div class="title"><b>Mapas</b><span>{{ config('noc.client_name') }}</span></div>
   <div class="grow"></div>
-  <div class="mp-legend">
-    <span><i class="up"></i>No ar</span><span><i class="down"></i>Caiu</span><span><i class="unk"></i>Sem monitoramento</span>
-  </div>
   @if (config('noc.client_logo'))<img class="dw" src="/{{ ltrim(config('noc.client_logo'), '/') }}" alt="{{ config('noc.client_name') }}">@endif
 </header>
 
@@ -44,6 +41,7 @@
       <button type="button" class="btn sm" id="mpAdd">+ Host</button>
       <div class="mp-palette" id="mpPalette" hidden></div>
     </div>
+    <button type="button" class="btn sec sm" id="mpLegend" title="Cores com nome, significado e o que cada uma marca (caiu, perda, latência, saturação...)">🎨 Legenda de cores</button>
     <button type="button" class="btn sec sm" id="mpLinkMode" title="Clique em um host e depois no outro para ligar os dois">⟷ Ligar hosts</button>
     <span class="mp-hint" id="mpHint">Arraste os hosts para mudar de lugar. Clique para editar.</span>
     <div class="grow"></div>
@@ -58,6 +56,7 @@
     <div class="mp-stage" id="mpStage">
       <img class="mp-brand" src="/noc/brand/codexbox-branco.png" alt="CODEXBOX">
       <svg id="mpSvg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mapa de topologia da rede"></svg>
+      <div class="mp-key" id="mpKey"></div>
       <div class="mp-zoom">
         <button type="button" id="mpZin" title="Aproximar">+</button>
         <button type="button" id="mpZout" title="Afastar">−</button>

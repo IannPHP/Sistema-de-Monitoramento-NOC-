@@ -74,6 +74,39 @@ class MapasTest extends TestCase
         $this->assertSame([30, -20], $map->data['links'][0]['bo']);
     }
 
+    public function test_legenda_e_cores_do_mapa(): void
+    {
+        $u = User::factory()->create(['role' => 'tecnico']);
+        $map = NetMap::create(['name' => 'POP', 'data' => ['w' => 1600, 'h' => 900, 'nodes' => [], 'links' => []]]);
+        // mapa antigo, sem legenda: recebe a padrão
+        $j = $this->actingAs($u)->getJson('/api/mapas/'.$map->id)->json();
+        $this->assertSame(array_column(NetMap::DEFAULT_LEGEND, 'cond'), array_column($j['legend'], 'cond'));
+
+        $this->actingAs($u)->putJson('/api/mapas/'.$map->id, ['name' => 'POP', 'data' => [
+            'nodes' => [['id' => 'a', 'x' => 1, 'y' => 1, 'color' => '#00FF88'], ['id' => 'b', 'x' => 2, 'y' => 2, 'color' => 'red;x']],
+            'links' => [['a' => 'a', 'b' => 'b', 'color' => '#123abc', 'cap' => '500']],
+            'legend' => [
+                ['id' => 'sat', 'name' => 'Saturado', 'color' => '#FFA500', 'desc' => 'Mais de 80%', 'cond' => 'sat', 'val' => '80', 'on' => 'links'],
+                ['name' => 'Transporte', 'color' => '#00ffff', 'cond' => 'hack', 'val' => 'x', 'on' => 'tudo'],
+                ['name' => 'Sem cor', 'color' => 'javascript:'],
+            ],
+        ]])->assertOk();
+        $d = $map->refresh()->data;
+        $this->assertSame('#00ff88', $d['nodes'][0]['color']);
+        $this->assertArrayNotHasKey('color', $d['nodes'][1]);
+        $this->assertSame('#123abc', $d['links'][0]['color']);
+        $this->assertEquals(500, $d['links'][0]['cap']);
+        $this->assertCount(2, $d['legend']);
+        $this->assertEquals(['id' => 'sat', 'name' => 'Saturado', 'color' => '#ffa500', 'desc' => 'Mais de 80%', 'cond' => 'sat', 'val' => 80, 'on' => 'links'], $d['legend'][0]);
+        $this->assertSame(['none', 0, 'all'], [$d['legend'][1]['cond'], $d['legend'][1]['val'], $d['legend'][1]['on']]);
+
+        // gerar da RB mantém a legenda
+        $a = User::factory()->create(['role' => 'admin']);
+        Device::create(['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22]);
+        $this->actingAs($a)->post('/mapas/'.$map->id.'/gerar')->assertRedirect();
+        $this->assertSame('Saturado', $map->refresh()->data['legend'][0]['name']);
+    }
+
     public function test_visualizador_nao_altera_mapas(): void
     {
         $v = User::factory()->create(['role' => 'visualizador']);

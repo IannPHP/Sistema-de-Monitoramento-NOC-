@@ -155,8 +155,8 @@
     // acompanha a largura do painel (zoom, menu recolhido, painel que aparece depois)
     if (!box._ro) {
       box._ro = new ResizeObserver(() => {
-        const c = charts[el], w = box.clientWidth, h = chartH(box);
-        if (c && w && (Math.abs(c.width - w) > 1 || Math.abs(c.height - h) > 1)) c.setSize({ width: w, height: h });
+        const c = charts[el], w = box.clientWidth;
+        if (c && w && Math.abs(c.width - w) > 1) { c.setSize({ width: w, height: c.height }); fitSoon(); }
       });
       box._ro.observe(box);
     }
@@ -338,15 +338,36 @@
     });
   });
   window.NocCharts = {
+    // 1) cada gráfico volta à altura base (padrão ou a arrastada); 2) se o painel ficou mais alto que o conteúdo
+    // (a linha da grade tem um vizinho maior, ou o usuário aumentou o bloco), o gráfico estica e ocupa o espaço
+    // em branco, dividido entre os gráficos do mesmo painel. Assim as informações acompanham o tamanho do quadro.
     resizeAll() {
-      Object.entries(charts).forEach(([id, u]) => {
-        const box = $(id);
-        if (!box || !u) return;
+      const list = Object.entries(charts).map(([id, u]) => ({ box: $(id), u })).filter((x) => x.box && x.u && x.box.offsetParent);
+      list.forEach(({ box, u }) => {
         const w = box.clientWidth, h = chartH(box);
         if (w && (Math.abs(u.width - w) > 1 || Math.abs(u.height - h) > 1)) u.setSize({ width: w, height: h });
       });
+      if (window.innerWidth <= 760) return;
+      const z = Number(document.documentElement.style.zoom) || 1;
+      const byPanel = new Map();
+      list.forEach((x) => { const p = x.box.closest(".panel"); if (p) (byPanel.get(p) || byPanel.set(p, []).get(p)).push(x); });
+      const grow = [];
+      byPanel.forEach((items, p) => {
+        const pr = p.getBoundingClientRect();
+        let bottom = pr.top;
+        [...p.children].forEach((c) => {
+          if (c.classList.contains("nc-rs") || c.classList.contains("sec-tools") || c.hidden) return;
+          const r = c.getBoundingClientRect();
+          if (r.height) bottom = Math.max(bottom, r.bottom);
+        });
+        const free = (pr.bottom - bottom) / z - (parseFloat(getComputedStyle(p).paddingBottom) || 0);
+        if (free > 6) grow.push([items, Math.floor(free / items.length)]);
+      });
+      grow.forEach(([items, add]) => items.forEach(({ box, u }) => u.setSize({ width: box.clientWidth, height: u.height + add })));
     },
   };
+  let fitT = 0;
+  function fitSoon() { clearTimeout(fitT); fitT = setTimeout(() => window.NocCharts.resizeAll(), 150); }
   function renderLinks(list) {
     // links lado a lado: o principal e os extras dividem a largura e se ajustam (no celular, um embaixo do outro)
     const box = $("linkgrid");

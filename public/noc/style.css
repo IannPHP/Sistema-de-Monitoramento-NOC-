@@ -571,3 +571,29 @@ body.editing [data-sz].sized { outline-color: #f59e0b; }
 .nc-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .nc-note { display: block; color: var(--muted); font-size: 11.5px; margin: 6px 0 2px; }
 @media (max-width: 760px) { .nc-vals, .ncard.sp-2 .nc-vals, .ncard.sp-3 .nc-vals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* informações dos quadros acompanham o tamanho: números menores em quadro estreito e linhas distribuídas na altura */
+.ncard { container-type: inline-size; }
+.ncard .nc-vals { flex: 1; align-content: space-evenly; }
+.ncard .nc-v b { font-size: clamp(14px, 8.5cqi, 26px); }
+.ncard .nc-v b.txt { font-size: clamp(12px, 6cqi, 16px); }
+.ncard .nc-v span { font-size: clamp(10px, 4.6cqi, 12px); }
+.ncard .nc-bar b { font-size: clamp(18px, 10cqi, 30px); }
+@container (max-width: 200px) { .ncard .nc-vals { grid-template-columns: 1fr; } .ncard .nc-line { font-size: 11px; } }
+
+/* celular: quadros do topo 2 por linha (compactos) e o gráfico do link principal logo abaixo deles */
+@media (max-width: 760px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .cards > .ncard, .cards > .htile { grid-column: auto; padding: 11px 12px; gap: 7px; min-height: 0 !important; }
+  .cards .nc-h b { font-size: 11px; letter-spacing: .3px; }
+  .cards .nc-h .xst { font-size: 9.5px; padding: 1px 6px; }
+  .cards .nc-h .lico, .cards .nc-h svg { width: 13px; height: 13px; }
+  .cards .nc-tag { margin: -2px 0 2px; } .cards .ltag { font-size: 9px; padding: 2px 6px; }
+  .cards .nc-line { font-size: 11px; padding-bottom: 6px; }
+  .cards .nc-vals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 8px; }
+  .cards .nc-v span { font-size: 10px; }
+  .cards .nc-v b { font-size: clamp(14px, 10cqi, 20px); }
+  .cards .nc-v b.txt { font-size: 12.5px; }
+  .cards .nc-bar b { font-size: 20px; }
+  main > section.grid > .linkgrid { order: -1 !important; }
+}

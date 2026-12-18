@@ -251,7 +251,6 @@
         el.insertAdjacentHTML("beforeend", `<span class="nc-rs" title="Arraste para mudar o tamanho · clique duas vezes para voltar ao padrão"></span>`);
       } else if (!editing && hd) hd.remove();
     });
-    window.NocCharts?.resizeAll();
     fillAll();
   }
   window.NocSizes = applySizes;
@@ -330,6 +329,7 @@
     fillGaps(document.querySelector("main > section.grid"));
     fillGaps($("linkgrid"));
     fillGaps($("equip"));
+    window.NocCharts?.resizeAll();   // depois das larguras: os gráficos ocupam o espaço que sobrou
   }
   let fillT = 0;
   window.addEventListener("resize", () => { clearTimeout(fillT); fillT = setTimeout(fillAll, 120); });

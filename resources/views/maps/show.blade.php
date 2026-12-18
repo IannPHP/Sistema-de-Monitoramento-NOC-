@@ -56,6 +56,7 @@
 
   <div class="mp-wrap">
     <div class="mp-stage" id="mpStage">
+      <img class="mp-brand" src="/noc/brand/codexbox-branco.png" alt="CODEXBOX">
       <svg id="mpSvg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mapa de topologia da rede"></svg>
       <div class="mp-zoom">
         <button type="button" id="mpZin" title="Aproximar">+</button>

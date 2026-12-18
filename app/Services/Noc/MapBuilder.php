@@ -59,8 +59,8 @@ class MapBuilder
     {
         $nodes = [];
         $links = [];
-        $link = function (string $a, string $b, string $label = '') use (&$links) {
-            $links[] = array_filter(['id' => 'l'.count($links), 'a' => $a, 'b' => $b, 'label' => $label]);
+        $link = function (string $a, string $b, string $traffic = '') use (&$links) {
+            $links[] = array_filter(['id' => 'l'.count($links), 'a' => $a, 'b' => $b, 'traffic' => $traffic]);
         };
         $y = 110;
         if ($rb) {
@@ -77,11 +77,11 @@ class MapBuilder
                 $nodes[] = ['id' => $id, 'x' => $top[$i + 1][0], 'y' => $top[$i + 1][1], 'icon' => $icons['l:'.$iface] ?? self::guessIcon($name, 'provedor'),
                     'label' => $name, 'ref' => 'link:'.$iface, 'port' => $iface];
             }
-            $y = 330;
+            $y = 370;
             $nodes[] = ['id' => 'rb', 'x' => self::W / 2, 'y' => $y, 'icon' => 'roteador', 'label' => $rb->name, 'ref' => 'rb', 'ip' => ''];
-            $link('wan', 'rb');
-            foreach (array_keys($extras) as $i) {
-                $link('x'.$i, 'rb');
+            $link('wan', 'rb', 'wan');
+            foreach ($extras as $i => [, $iface]) {
+                $link('x'.$i, 'rb', 'link:'.$iface);
             }
             // segunda linha: OLT e portas acompanhadas
             $mid = [];
@@ -91,10 +91,10 @@ class MapBuilder
             foreach (array_slice(Device::labeled((string) $rb->opt('port_targets', '')), 0, Device::PORT_MAX) as $i => [$name, $iface]) {
                 $mid[] = ['id' => 'p'.$i, 'icon' => $icons['p:'.$iface] ?? self::guessIcon($name, 'porta'), 'label' => $name, 'ref' => 'port:'.$iface, 'port' => $iface];
             }
-            $y = 550;
+            $y = 630;
             foreach (self::row(count($mid), $y) as $i => [$x, $yy]) {
                 $nodes[] = $mid[$i] + ['x' => $x, 'y' => $yy];
-                $link('rb', $mid[$i]['id']);
+                $link('rb', $mid[$i]['id'], $mid[$i]['ref'] === 'olt' ? ($rb->opt('olt_interface') ? 'olt' : '') : $mid[$i]['ref']);
                 $y = $yy;
             }
             // embaixo: equipamentos que a RB pinga (faixas CIDR ficam de fora, são só consumo)

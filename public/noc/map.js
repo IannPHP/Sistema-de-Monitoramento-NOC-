@@ -134,39 +134,113 @@
     setViewBox();
   }
 
-  function render() {
+  // pontos da linha: host A, dobras, host B
+  const ptsOf = (l) => { const a = nodeById(l.a), b = nodeById(l.b); return [[a.x, a.y], ...(l.pts || []), [b.x, b.y]]; };
+  const pathD = (P) => "M" + P.map((p) => p[0] + " " + p[1]).join(" L");
+  function midOf(P) {
+    let total = 0;
+    for (let i = 1; i < P.length; i++) total += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+    let half = total / 2;
+    for (let i = 1; i < P.length; i++) {
+      const d = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+      if (half <= d && d > 0) { const t = half / d; return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t]; }
+      half -= d;
+    }
+    return P[0];
+  }
+  const fmtBps = (v) => {
+    if (v == null || isNaN(v)) return "—";
+    const u = ["bps", "Kbps", "Mbps", "Gbps", "Tbps"]; let i = 0; v = Number(v);
+    while (v >= 1000 && i < u.length - 1) { v /= 1000; i++; }
+    return (i ? v.toFixed(2) : Math.round(v)) + " " + u[i];
+  };
+  // tráfego mostrado na linha (igual ao Zabbix): TX/RX da interface que a RB acompanha
+  function traffic(ref) {
+    const o = ov || {};
+    const [k, ...rest] = String(ref || "").split(":"); const v = rest.join(":");
+    const by = (list, key) => (list || []).find((x) => String(x[key]) === v);
+    if (ref === "wan") return o.wan ? { tx: o.wan.tx_bps, rx: o.wan.rx_bps, speed: o.wan.link_rate } : null;
+    if (ref === "olt") return o.olt_traffic && o.olt_traffic.source ? { tx: o.olt_traffic.down_bps, rx: o.olt_traffic.up_bps } : null;
+    if (k === "link") { const l = by(o.links, "interface"); return l ? { tx: l.tx_bps, rx: l.rx_bps } : null; }
+    if (k === "port") { const p = by(o.ports, "interface"); return p ? { tx: p.tx_bps, rx: p.rx_bps } : null; }
+    if (k === "equip") { const e = by(o.equip, "target"); return e ? { tx: e.down_bps, rx: e.up_bps } : null; }
+    return null;
+  }
+
+  let st = {};
+  const red = (id) => st[id] === "down" || st[id] === "cut";
+  const linkCls = (l) => (red(l.a) || red(l.b) ? "down" : st[l.a] === "up" || st[l.b] === "up" ? "up" : "unk");
+
+  function drawLinks() {
     const m = cur();
-    const st = statuses(m);
-    const red = (id) => st[id] === "down" || st[id] === "cut";
-    let h = "";
+    let L = "", B = "", H = "";
     m.links.forEach((l) => {
       const a = nodeById(l.a), b = nodeById(l.b);
       if (!a || !b) return;
-      const cls = red(l.a) || red(l.b) ? "down" : st[l.a] === "up" || st[l.b] === "up" ? "up" : "unk";
-      const on = sel && sel.kind === "link" && sel.id === l.id ? " sel" : "";
-      h += `<g class="mp-link ${cls}${on}" data-link="${esc(l.id)}"><line class="hit" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`
-        + `<line class="ln" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
-      if (l.label) {
-        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-        h += `<text class="ll" x="${mx}" y="${my - 6}" text-anchor="middle">${esc(l.label)}</text>`;
+      const P = ptsOf(l), d = pathD(P), cls = linkCls(l);
+      const on = sel && sel.kind === "link" && sel.id === l.id;
+      L += `<g class="mp-link ${cls}${on ? " sel" : ""}" data-link="${esc(l.id)}"><path class="hit" d="${d}"/><path class="ln" d="${d}"/>`;
+      const [mx, my] = midOf(P);
+      if (l.traffic) {
+        const t = traffic(l.traffic) || {};
+        // título: nome da rota; sem nome, o host da ponta que não é a RB
+        const far = a.ref === "rb" ? b : b.ref === "rb" ? a : null;
+        const rows = [l.label || (far ? far.label || "?" : `${a.label || "?"} x ${b.label || "?"}`)];
+        const speed = l.speed || t.speed;
+        if (speed) rows.push("SPEED: " + speed);
+        rows.push("TX: " + fmtBps(t.tx), "RX: " + fmtBps(t.rx));
+        const w = Math.max(...rows.map((r) => r.length)) * 7.4 + 18, h = rows.length * 16 + 10;
+        B += `<g class="mp-box ${cls}${on ? " sel" : ""}" data-link="${esc(l.id)}" transform="translate(${mx - w / 2} ${my - h / 2})"><rect width="${w}" height="${h}" rx="2"/>`
+          + rows.map((r, i) => `<text x="${w / 2}" y="${18 + i * 16}" text-anchor="middle"${i === 0 ? ' class="bt"' : ""}>${esc(r)}</text>`).join("") + "</g>";
+      } else if (l.label) {
+        L += `<text class="ll" x="${mx}" y="${my - 6}" text-anchor="middle">${esc(l.label)}</text>`;
       }
-      h += "</g>";
+      L += "</g>";
+      if (editing && on) {
+        // + no meio de cada trecho cria uma dobra; os pontos já criados arrastam
+        for (let i = 1; i < P.length; i++) {
+          const x = (P[i - 1][0] + P[i][0]) / 2, y = (P[i - 1][1] + P[i][1]) / 2;
+          H += `<g class="mp-add" data-addpt="${i - 1}" transform="translate(${x} ${y})"><circle r="9"/><path d="M-4 0h8M0 -4v8"/><title>Arraste para criar uma dobra</title></g>`;
+        }
+        (l.pts || []).forEach((p, i) => { H += `<circle class="mp-bend" data-bend="${i}" cx="${p[0]}" cy="${p[1]}" r="8"><title>Arraste para mover. Duplo clique tira a dobra.</title></circle>`; });
+      }
     });
+    $("gL").innerHTML = L; $("gB").innerHTML = B; $("gH").innerHTML = H;
+    // ajusta a largura de cada quadro ao texto de verdade
+    $("gB").querySelectorAll(".mp-box").forEach((g) => {
+      const texts = [...g.querySelectorAll("text")];
+      let w = 0;
+      try { texts.forEach((t) => { w = Math.max(w, t.getComputedTextLength()); }); } catch (e) { return; }
+      if (!w) return;
+      const rect = g.querySelector("rect"), old = Number(rect.getAttribute("width")), nw = Math.ceil(w + 18);
+      const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute("transform"));
+      rect.setAttribute("width", nw);
+      texts.forEach((t) => t.setAttribute("x", nw / 2));
+      if (m) g.setAttribute("transform", `translate(${Number(m[1]) + (old - nw) / 2} ${m[2]})`);
+    });
+  }
+
+  function render(keepSide) {
+    const m = cur();
+    st = statuses(m);
+    let N = "";
     m.nodes.forEach((n) => {
       const s = st[n.id];
       const on = (sel && sel.kind === "node" && sel.id === n.id) || linkFrom === n.id ? " sel" : "";
       const sub = [n.ip, n.port].filter(Boolean).join(" · ");
       const tip = `${n.label || ""}${sub ? "\n" + sub : ""}\n${describe(n, s)}`;
-      h += `<g class="mp-node ${s}${on}${n.ref === "rb" ? " root" : ""}" data-node="${esc(n.id)}" transform="translate(${n.x} ${n.y})">`
+      N += `<g class="mp-node ${s}${on}${n.ref === "rb" ? " root" : ""}" data-node="${esc(n.id)}" transform="translate(${n.x} ${n.y})">`
         + `<title>${esc(tip)}</title>`
         + `<circle class="halo" r="${R + 7}"/><circle class="disc" r="${R}"/>`
         + `<g class="ico">${iconSvg(n.icon, 30)}</g>`
-        + `<text class="nl" y="${R + 18}" text-anchor="middle">${esc(n.label || "")}</text>`
+        + `<text class="nl" y="${R + 20}" text-anchor="middle">${esc(n.label || "")}</text>`
         + (sub ? `<text class="ns" y="${R + 36}" text-anchor="middle">${esc(sub)}</text>` : "")
         + "</g>";
     });
-    svg.innerHTML = h;
+    svg.innerHTML = `<g id="gL"></g><g id="gN">${N}</g><g id="gB"></g><g id="gH"></g>`;
+    drawLinks();
     $("mpEmpty").hidden = m.nodes.length > 0;
+    if (keepSide) return;
     if (sel) renderSide(); else side.hidden = true;
   }
 
@@ -187,6 +261,18 @@
     return opts.map(([v, t]) => `<option value="${esc(v)}"${v === (curRef || "") ? " selected" : ""}>${esc(t)}</option>`).join("");
   }
 
+  function trafficOptions(curT) {
+    const o = ov || {};
+    const opts = [["", "Não mostrar"]];
+    if (o.wan && o.wan.interface) opts.push(["wan", `Link principal · ${o.wan.label || o.wan.interface}`]);
+    (o.links || []).forEach((l) => opts.push(["link:" + l.interface, `Link · ${l.label}`]));
+    if (o.olt_traffic && o.olt_traffic.source) opts.push(["olt", "Portas da OLT (soma)"]);
+    (o.ports || []).forEach((p) => opts.push(["port:" + p.interface, `Porta da RB · ${p.label}`]));
+    (o.equip || []).filter((e) => e.down_bps != null).forEach((e) => opts.push(["equip:" + e.target, `Fila do IP · ${e.label}`]));
+    if (curT && !opts.some((x) => x[0] === curT)) opts.push([curT, curT + " (sem leitura agora)"]);
+    return opts.map(([v, t]) => `<option value="${esc(v)}"${v === (curT || "") ? " selected" : ""}>${esc(t)}</option>`).join("");
+  }
+
   function renderSide() {
     const m = cur();
     const st = statuses(m);
@@ -195,9 +281,15 @@
       if (!l) { sel = null; side.hidden = true; return; }
       const a = nodeById(l.a), b = nodeById(l.b);
       side.hidden = false;
+      const t = l.traffic ? traffic(l.traffic) || {} : null;
       side.innerHTML = `<div class="mp-sh"><b>Ligação</b><button type="button" class="x" data-close>×</button></div>
         <p class="mp-muted">${esc(a?.label || "?")} ⟷ ${esc(b?.label || "?")}</p>
-        ${editing ? `<label>Texto na linha<input data-f="label" maxlength="40" value="${esc(l.label || "")}" placeholder="Ex.: fibra, ether5, 1 Gbps"></label>
+        ${t && !editing ? `<div class="mp-kv"><span>TX</span><b>${fmtBps(t.tx)}</b></div><div class="mp-kv"><span>RX</span><b>${fmtBps(t.rx)}</b></div>` : ""}
+        ${editing ? `<label>Nome da rota<input data-f="label" maxlength="40" value="${esc(l.label || "")}" placeholder="Ex.: DC x POP Centro"></label>
+        <label>Tráfego na linha<select data-f="traffic">${trafficOptions(l.traffic)}</select></label>
+        <label>Velocidade (SPEED)<input data-f="speed" maxlength="20" value="${esc(l.speed || "")}" placeholder="Ex.: 10 Gbps"></label>
+        <p class="mp-muted">Dobras: arraste o <b>+</b> no meio da linha para criar uma, arraste o ponto para mover, duplo clique no ponto para tirar.</p>
+        <div class="mp-row"><button type="button" class="btn sec sm" data-elbow>⌐ Dobra em L</button><button type="button" class="btn sec sm" data-straight>Deixar reta</button></div>
         <button type="button" class="btn danger sm" data-del-link>Apagar ligação</button>` : ""}`;
       return;
     }
@@ -246,17 +338,11 @@
       if (kind === "ping") obj.ip = obj.ip || val;
     }
     dirty = true;
-    const keep = f === "label" || f === "ip" || f === "port";
+    const keep = f === "label" || f === "ip" || f === "port" || f === "speed";
     if (keep) { renderNodesOnly(); } else { render(); }
   });
   // texto digitado: redesenha o mapa sem refazer o formulário (não perde o cursor)
-  function renderNodesOnly() {
-    const keep = sel;
-    sel = null; render(); sel = keep;
-    const g = keep && svg.querySelector(`[data-${keep.kind}="${CSS.escape(keep.id)}"]`);
-    if (g) g.classList.add("sel");
-    side.hidden = false;
-  }
+  function renderNodesOnly() { render(true); }
 
   side.addEventListener("click", (ev) => {
     const t = ev.target.closest("button");
@@ -266,6 +352,14 @@
       draft.links = draft.links.filter((l) => l.a !== sel.id && l.b !== sel.id);
       draft.nodes = draft.nodes.filter((n) => n.id !== sel.id);
       sel = null; dirty = true; render();
+    }
+    if (t.hasAttribute("data-elbow") || t.hasAttribute("data-straight")) {
+      const l = draft.links.find((x) => x.id === sel.id);
+      if (l) {
+        const a = nodeById(l.a), b = nodeById(l.b);
+        if (t.hasAttribute("data-elbow")) l.pts = (l.pts || []).length === 1 && l.pts[0][0] === b.x ? [[a.x, b.y]] : [[b.x, a.y]]; else delete l.pts;
+        dirty = true; render();
+      }
     }
     if (t.hasAttribute("data-del-link")) { draft.links = draft.links.filter((l) => l.id !== sel.id); sel = null; dirty = true; render(); }
     if (t.hasAttribute("data-link-from")) { setLinkMode(true); linkFrom = sel.id; hint(); render(); }
@@ -292,6 +386,15 @@
     const g = ev.target.closest("[data-node]");
     const lk = ev.target.closest("[data-link]");
     const p = toMap(ev);
+    const bend = ev.target.closest("[data-bend]"), add = ev.target.closest("[data-addpt]");
+    if (editing && sel && sel.kind === "link" && (bend || add)) {
+      const l = draft.links.find((x) => x.id === sel.id);
+      let i = bend ? Number(bend.dataset.bend) : Number(add.dataset.addpt);
+      if (add) { l.pts = l.pts || []; l.pts.splice(i, 0, [Math.round(p.x), Math.round(p.y)]); dirty = true; }
+      drag = { kind: "bend", l, i, moved: !!add, sx: ev.clientX, sy: ev.clientY };
+      svg.setPointerCapture(ev.pointerId);
+      return;
+    }
     if (g) {
       const id = g.dataset.node;
       if (editing && linkMode) {
@@ -320,7 +423,11 @@
     if (!drag) return;
     if (Math.abs(ev.clientX - drag.sx) + Math.abs(ev.clientY - drag.sy) > 4) drag.moved = true;
     if (!drag.moved) return;
-    if (drag.kind === "node") {
+    if (drag.kind === "bend") {
+      const p = toMap(ev);
+      drag.l.pts[drag.i] = [Math.round(p.x / 10) * 10, Math.round(p.y / 10) * 10];
+      dirty = true; drawLinks();
+    } else if (drag.kind === "node") {
       if (!editing) return;
       const p = toMap(ev);
       const n = nodeById(drag.id);
@@ -330,13 +437,7 @@
       dirty = true;
       const g = svg.querySelector(`[data-node="${CSS.escape(n.id)}"]`);
       if (g) g.setAttribute("transform", `translate(${n.x} ${n.y})`);
-      cur().links.forEach((l) => {
-        if (l.a !== n.id && l.b !== n.id) return;
-        const a = nodeById(l.a), b = nodeById(l.b);
-        svg.querySelectorAll(`[data-link="${CSS.escape(l.id)}"] line`).forEach((ln) => { ln.setAttribute("x1", a.x); ln.setAttribute("y1", a.y); ln.setAttribute("x2", b.x); ln.setAttribute("y2", b.y); });
-        const t = svg.querySelector(`[data-link="${CSS.escape(l.id)}"] text`);
-        if (t) { t.setAttribute("x", (a.x + b.x) / 2); t.setAttribute("y", (a.y + b.y) / 2 - 6); }
-      });
+      drawLinks();
     } else {
       const k = vb.w / svg.getBoundingClientRect().width;
       vb.x = drag.vb.x - (ev.clientX - drag.sx) * k; vb.y = drag.vb.y - (ev.clientY - drag.sy) * k;
@@ -349,10 +450,18 @@
     if (!drag) return;
     const d = drag; drag = null;
     if (d.kind === "node" && !d.moved) { sel = { kind: "node", id: d.id }; render(); }
-    else if (d.kind === "node") render();
+    else if (d.kind === "node" || d.kind === "bend") render();
     else if (d.kind === "pan" && !d.moved && sel) { sel = null; render(); }
   };
   svg.addEventListener("pointerup", endDrag);
+  svg.addEventListener("dblclick", (ev) => {
+    const bend = ev.target.closest("[data-bend]");
+    if (!editing || !bend || !sel || sel.kind !== "link") return;
+    const l = draft.links.find((x) => x.id === sel.id);
+    l.pts.splice(Number(bend.dataset.bend), 1);
+    if (!l.pts.length) delete l.pts;
+    dirty = true; render();
+  });
   svg.addEventListener("pointercancel", endDrag);
 
   function zoom(f, cx, cy) {

@@ -17,6 +17,8 @@ class NetMap extends Model
 
     public const LINK_MAX = 600;
 
+    public const PTS_MAX = 20;
+
     /** Limpa o que veio do navegador: só campos conhecidos, tamanhos limitados, linhas só entre hosts que existem. */
     public static function clean(array $raw): array
     {
@@ -54,7 +56,19 @@ class NetMap extends Model
                 continue;
             }
             $seen[$pair] = true;
-            $links[] = array_filter(['id' => 'l'.count($links), 'a' => $a, 'b' => $b, 'label' => $txt($l['label'] ?? '', 40)], fn ($v) => $v !== '');
+            // dobras da linha (como no Zabbix) e tráfego mostrado nela
+            $pts = [];
+            foreach (array_slice(array_values((array) ($l['pts'] ?? [])), 0, self::PTS_MAX) as $p) {
+                if (is_array($p) && isset($p[0], $p[1]) && is_numeric($p[0]) && is_numeric($p[1])) {
+                    $pts[] = [max(-$w, min(2 * $w, (int) round($p[0]))), max(-$h, min(2 * $h, (int) round($p[1])))];
+                }
+            }
+            $traffic = $txt($l['traffic'] ?? '', 100);
+            if (! preg_match('/^(wan|olt|link:.+|port:.+|equip:.+)$/u', $traffic)) {
+                $traffic = '';
+            }
+            $links[] = array_filter(['id' => 'l'.count($links), 'a' => $a, 'b' => $b, 'label' => $txt($l['label'] ?? '', 40),
+                'pts' => $pts, 'traffic' => $traffic, 'speed' => $txt($l['speed'] ?? '', 20)], fn ($v) => $v !== '' && $v !== []);
         }
 
         return ['w' => $w, 'h' => $h, 'nodes' => array_values($nodes), 'links' => $links];

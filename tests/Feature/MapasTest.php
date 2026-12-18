@@ -38,6 +38,8 @@ class MapasTest extends TestCase
         $this->assertSame('starlink', $icons['Starlink']);
         $this->assertSame('camera', $icons['Câmera Portão']);
         $this->assertCount(count($j['nodes']) - 1, $j['links']); // tudo ligado na RB
+        $traffic = array_filter(array_column($j['links'], 'traffic'));
+        $this->assertEqualsCanonicalizing(['wan', 'link:ether5', 'port:ether4'], array_values($traffic));
     }
 
     public function test_salvar_limpa_o_que_vem_do_navegador(): void
@@ -51,7 +53,8 @@ class MapasTest extends TestCase
                 ['id' => 'a', 'x' => 1, 'y' => 1],
                 ['id' => 'ruim id!', 'x' => 1, 'y' => 1],
             ],
-            'links' => [['a' => 'a', 'b' => 'b', 'label' => 'fibra'], ['a' => 'b', 'b' => 'a'], ['a' => 'a', 'b' => 'zzz'], ['a' => 'a', 'b' => 'a']],
+            'links' => [['a' => 'a', 'b' => 'b', 'label' => 'fibra', 'pts' => [[200, 100], ['x', 1], [210.4, 150]], 'traffic' => 'port:ether4', 'speed' => '10 Gbps'],
+                ['a' => 'b', 'b' => 'a', 'traffic' => 'rm -rf'], ['a' => 'b', 'b' => 'a'], ['a' => 'a', 'b' => 'zzz'], ['a' => 'a', 'b' => 'a']],
         ]])->assertOk();
 
         $map->refresh();
@@ -62,6 +65,9 @@ class MapasTest extends TestCase
         $this->assertSame($map->data['h'], $map->data['nodes'][0]['y']);
         $this->assertCount(1, $map->data['links']);
         $this->assertSame('fibra', $map->data['links'][0]['label']);
+        $this->assertSame([[200, 100], [210, 150]], $map->data['links'][0]['pts']);
+        $this->assertSame('port:ether4', $map->data['links'][0]['traffic']);
+        $this->assertSame('10 Gbps', $map->data['links'][0]['speed']);
     }
 
     public function test_visualizador_nao_altera_mapas(): void

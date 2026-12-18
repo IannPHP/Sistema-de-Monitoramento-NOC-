@@ -113,3 +113,23 @@
 }
 .mp-tools[hidden], .mp-palette[hidden], .mp-empty[hidden] { display: none; }
 @media (max-width: 760px) { .mp-zoom button { width: 30px; height: 30px; font-size: 14px; } .mp-zoom { left: 6px; bottom: 6px; } }
+
+/* tráfego na linha (estilo Zabbix) */
+.mp-link .hit, .mp-link .ln { fill: none; }
+.mp-link .ln { stroke-linejoin: round; }
+.mp-box { cursor: pointer; }
+.mp-box rect { fill: #11161e; stroke-width: 1.5; }
+.mp-box.up rect { stroke: var(--good); } .mp-box.down rect { stroke: var(--crit); } .mp-box.unk rect { stroke: #5b6575; }
+.mp-box.sel rect { stroke: #ffd27a; stroke-width: 2.5; }
+.mp-box text { fill: #dfe6ef; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.mp-box text.bt { font-weight: 700; fill: #fff; }
+.mp-box.down text.bt { fill: #ff9a9b; }
+/* dobras da linha */
+.mp-bend { fill: #ffd27a; stroke: #11161e; stroke-width: 2; cursor: move; }
+.mp-add { cursor: copy; }
+.mp-add circle { fill: #11161e; stroke: #ffd27a; stroke-width: 1.5; stroke-dasharray: 3 2; }
+.mp-add path { stroke: #ffd27a; stroke-width: 1.8; stroke-linecap: round; }
+/* logo da Codexbox no canto do mapa */
+.mp-brand { position: absolute; top: 14px; left: 16px; height: 30px; opacity: .9; pointer-events: none; z-index: 2;
+  filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
+@media (max-width: 760px) { .mp-brand { height: 20px; top: 10px; left: 10px; } }

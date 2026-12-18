@@ -19,6 +19,8 @@ class NetMap extends Model
 
     public const PTS_MAX = 20;
 
+    public const BOX_FIELDS = ['speed', 'tx', 'rx', 'down', 'up'];
+
     /** Limpa o que veio do navegador: só campos conhecidos, tamanhos limitados, linhas só entre hosts que existem. */
     public static function clean(array $raw): array
     {
@@ -67,8 +69,19 @@ class NetMap extends Model
             if (! preg_match('/^(wan|olt|link:.+|port:.+|equip:.+)$/u', $traffic)) {
                 $traffic = '';
             }
+            // quadro do tráfego: o que mostra, largura, tamanho do texto e deslocamento do meio da linha
+            $show = isset($l['show']) && is_array($l['show']) ? array_values(array_intersect(self::BOX_FIELDS, $l['show'])) : null;
+            $bw = (int) ($l['bw'] ?? 0);
+            $bs = (int) ($l['bs'] ?? 100);
+            $bo = isset($l['bo'][0], $l['bo'][1]) && is_numeric($l['bo'][0]) && is_numeric($l['bo'][1])
+                ? [max(-3000, min(3000, (int) round($l['bo'][0]))), max(-3000, min(3000, (int) round($l['bo'][1])))] : [];
             $links[] = array_filter(['id' => 'l'.count($links), 'a' => $a, 'b' => $b, 'label' => $txt($l['label'] ?? '', 40),
-                'pts' => $pts, 'traffic' => $traffic, 'speed' => $txt($l['speed'] ?? '', 20)], fn ($v) => $v !== '' && $v !== []);
+                'pts' => $pts, 'traffic' => $traffic, 'speed' => $txt($l['speed'] ?? '', 20),
+                'bw' => $bw >= 40 ? min(600, $bw) : '', 'bs' => $bs !== 100 ? max(60, min(250, $bs)) : '',
+                'bo' => $bo === [0, 0] ? [] : $bo], fn ($v) => $v !== '' && $v !== []);
+            if ($show !== null && $traffic !== '') {
+                $links[count($links) - 1]['show'] = $show;
+            }
         }
 
         return ['w' => $w, 'h' => $h, 'nodes' => array_values($nodes), 'links' => $links];

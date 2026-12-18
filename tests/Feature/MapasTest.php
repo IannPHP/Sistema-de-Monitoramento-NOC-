@@ -53,7 +53,7 @@ class MapasTest extends TestCase
                 ['id' => 'a', 'x' => 1, 'y' => 1],
                 ['id' => 'ruim id!', 'x' => 1, 'y' => 1],
             ],
-            'links' => [['a' => 'a', 'b' => 'b', 'label' => 'fibra', 'pts' => [[200, 100], ['x', 1], [210.4, 150]], 'traffic' => 'port:ether4', 'speed' => '10 Gbps'],
+            'links' => [['a' => 'a', 'b' => 'b', 'label' => 'fibra', 'pts' => [[200, 100], ['x', 1], [210.4, 150]], 'traffic' => 'port:ether4', 'speed' => '10 Gbps', 'show' => ['down', 'up', 'hack'], 'bw' => 9999, 'bs' => 140, 'bo' => [30, -20]],
                 ['a' => 'b', 'b' => 'a', 'traffic' => 'rm -rf'], ['a' => 'b', 'b' => 'a'], ['a' => 'a', 'b' => 'zzz'], ['a' => 'a', 'b' => 'a']],
         ]])->assertOk();
 
@@ -68,6 +68,10 @@ class MapasTest extends TestCase
         $this->assertSame([[200, 100], [210, 150]], $map->data['links'][0]['pts']);
         $this->assertSame('port:ether4', $map->data['links'][0]['traffic']);
         $this->assertSame('10 Gbps', $map->data['links'][0]['speed']);
+        $this->assertSame(['down', 'up'], $map->data['links'][0]['show']);
+        $this->assertSame(600, $map->data['links'][0]['bw']);
+        $this->assertSame(140, $map->data['links'][0]['bs']);
+        $this->assertSame([30, -20], $map->data['links'][0]['bo']);
     }
 
     public function test_visualizador_nao_altera_mapas(): void

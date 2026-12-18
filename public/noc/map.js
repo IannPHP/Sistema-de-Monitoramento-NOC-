@@ -155,21 +155,52 @@
     return (i ? v.toFixed(2) : Math.round(v)) + " " + u[i];
   };
   // tráfego mostrado na linha (igual ao Zabbix): TX/RX da interface que a RB acompanha
+  // tráfego mostrado na linha: TX/RX da interface que a RB acompanha e download/upload do lado do cliente
   function traffic(ref) {
     const o = ov || {};
     const [k, ...rest] = String(ref || "").split(":"); const v = rest.join(":");
     const by = (list, key) => (list || []).find((x) => String(x[key]) === v);
-    if (ref === "wan") return o.wan ? { tx: o.wan.tx_bps, rx: o.wan.rx_bps, speed: o.wan.link_rate } : null;
-    if (ref === "olt") return o.olt_traffic && o.olt_traffic.source ? { tx: o.olt_traffic.down_bps, rx: o.olt_traffic.up_bps } : null;
-    if (k === "link") { const l = by(o.links, "interface"); return l ? { tx: l.tx_bps, rx: l.rx_bps } : null; }
-    if (k === "port") { const p = by(o.ports, "interface"); return p ? { tx: p.tx_bps, rx: p.rx_bps } : null; }
-    if (k === "equip") { const e = by(o.equip, "target"); return e ? { tx: e.down_bps, rx: e.up_bps } : null; }
+    const net = (tx, rx, speed) => ({ tx, rx, down: rx, up: tx, speed });     // link de internet: entra = download
+    const lan = (tx, rx) => ({ tx, rx, down: tx, up: rx });                  // porta/IP: sai da RB = download do cliente
+    if (ref === "wan") return o.wan ? net(o.wan.tx_bps, o.wan.rx_bps, o.wan.link_rate) : null;
+    if (ref === "olt") return o.olt_traffic && o.olt_traffic.source ? lan(o.olt_traffic.down_bps, o.olt_traffic.up_bps) : null;
+    if (k === "link") { const l = by(o.links, "interface"); return l ? net(l.tx_bps, l.rx_bps) : null; }
+    if (k === "port") { const p = by(o.ports, "interface"); return p ? lan(p.tx_bps, p.rx_bps) : null; }
+    if (k === "equip") { const e = by(o.equip, "target"); return e ? lan(e.down_bps, e.up_bps) : null; }
     return null;
   }
+  // o que pode aparecer no quadro da linha (o nome sempre aparece)
+  const FIELDS = [["speed", "Velocidade (SPEED)"], ["tx", "TX"], ["rx", "RX"], ["down", "Download"], ["up", "Upload"]];
+  const DEF_SHOW = ["speed", "tx", "rx"];
 
   let st = {};
+  let depth = {};
   const red = (id) => st[id] === "down" || st[id] === "cut";
   const linkCls = (l) => (red(l.a) || red(l.b) ? "down" : st[l.a] === "up" || st[l.b] === "up" ? "up" : "unk");
+
+  // distância de cada host até a RB: a animação do tráfego sai dela para as pontas
+  function depths(m) {
+    const root = m.nodes.find((n) => n.ref === "rb") || m.nodes[0];
+    const d = {};
+    if (!root) return d;
+    const adj = {};
+    m.links.forEach((l) => { (adj[l.a] = adj[l.a] || []).push(l.b); (adj[l.b] = adj[l.b] || []).push(l.a); });
+    d[root.id] = 0; const q = [root.id];
+    while (q.length) { const id = q.shift(); (adj[id] || []).forEach((nb) => { if (d[nb] == null) { d[nb] = d[id] + 1; q.push(nb); } }); }
+    return d;
+  }
+
+  // caminho da linha: com dobras é reto entre os pontos (estilo Zabbix); sem dobras é uma curva suave
+  function geom(l) {
+    const a = nodeById(l.a), b = nodeById(l.b);
+    if (l.pts && l.pts.length) { const P = ptsOf(l); return { d: pathD(P), mid: midOf(P), P }; }
+    const dx = b.x - a.x, dy = b.y - a.y;
+    let c1, c2;
+    if (Math.abs(dy) >= Math.abs(dx)) { c1 = [a.x, a.y + dy * 0.5]; c2 = [b.x, b.y - dy * 0.5]; }
+    else { c1 = [a.x + dx * 0.5, a.y]; c2 = [b.x - dx * 0.5, b.y]; }
+    const mid = [(a.x + 3 * c1[0] + 3 * c2[0] + b.x) / 8, (a.y + 3 * c1[1] + 3 * c2[1] + b.y) / 8];
+    return { d: `M${a.x} ${a.y} C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${b.x} ${b.y}`, mid, P: [[a.x, a.y], [b.x, b.y]] };
+  }
 
   function drawLinks() {
     const m = cur();
@@ -177,21 +208,29 @@
     m.links.forEach((l) => {
       const a = nodeById(l.a), b = nodeById(l.b);
       if (!a || !b) return;
-      const P = ptsOf(l), d = pathD(P), cls = linkCls(l);
+      const { d, mid, P } = geom(l), cls = linkCls(l);
       const on = sel && sel.kind === "link" && sel.id === l.id;
-      L += `<g class="mp-link ${cls}${on ? " sel" : ""}" data-link="${esc(l.id)}"><path class="hit" d="${d}"/><path class="ln" d="${d}"/>`;
-      const [mx, my] = midOf(P);
+      // sentido da animação: do host mais perto da RB para o mais longe
+      const rev = (depth[l.a] ?? 99) > (depth[l.b] ?? 99);
+      L += `<g class="mp-link ${cls}${on ? " sel" : ""}" data-link="${esc(l.id)}"><path class="hit" d="${d}"/><path class="ln" d="${d}"/>`
+        + (cls === "up" ? `<path class="flow${rev ? " rev" : ""}" d="${d}"/>` : "");
+      const off = l.bo || [0, 0];
+      const mx = mid[0] + off[0], my = mid[1] + off[1];
       if (l.traffic) {
         const t = traffic(l.traffic) || {};
-        // título: nome da rota; sem nome, o host da ponta que não é a RB
         const far = a.ref === "rb" ? b : b.ref === "rb" ? a : null;
-        const rows = [l.label || (far ? far.label || "?" : `${a.label || "?"} x ${b.label || "?"}`)];
+        const rows = [[l.label || (far ? far.label || "?" : `${a.label || "?"} x ${b.label || "?"}`), "bt"]];
+        const show = l.show || DEF_SHOW;
         const speed = l.speed || t.speed;
-        if (speed) rows.push("SPEED: " + speed);
-        rows.push("TX: " + fmtBps(t.tx), "RX: " + fmtBps(t.rx));
-        const w = Math.max(...rows.map((r) => r.length)) * 7.4 + 18, h = rows.length * 16 + 10;
-        B += `<g class="mp-box ${cls}${on ? " sel" : ""}" data-link="${esc(l.id)}" transform="translate(${mx - w / 2} ${my - h / 2})"><rect width="${w}" height="${h}" rx="2"/>`
-          + rows.map((r, i) => `<text x="${w / 2}" y="${18 + i * 16}" text-anchor="middle"${i === 0 ? ' class="bt"' : ""}>${esc(r)}</text>`).join("") + "</g>";
+        if (show.includes("speed") && speed) rows.push(["SPEED: " + speed, ""]);
+        if (show.includes("tx")) rows.push(["TX: " + fmtBps(t.tx), "tx"]);
+        if (show.includes("rx")) rows.push(["RX: " + fmtBps(t.rx), "rx"]);
+        if (show.includes("down")) rows.push(["↓ Download: " + fmtBps(t.down), "dn"]);
+        if (show.includes("up")) rows.push(["↑ Upload: " + fmtBps(t.up), "up"]);
+        const k = (l.bs || 100) / 100, lh = 16 * k;
+        const w = l.bw ? l.bw : Math.max(...rows.map((r) => r[0].length)) * 7.4 * k + 18, h = rows.length * lh + 10 * k;
+        B += `<g class="mp-box ${cls}${on ? " sel" : ""}${l.bw ? " fixed" : ""}" data-link="${esc(l.id)}" data-box="1" transform="translate(${mx - w / 2} ${my - h / 2})" style="font-size:${12 * k}px"><rect width="${w}" height="${h}" rx="${4 * k}"/>`
+          + rows.map((r, i) => `<text x="${w / 2}" y="${(i + 1) * lh}" text-anchor="middle" class="${r[1]}">${esc(r[0])}</text>`).join("") + "</g>";
       } else if (l.label) {
         L += `<text class="ll" x="${mx}" y="${my - 6}" text-anchor="middle">${esc(l.label)}</text>`;
       }
@@ -200,44 +239,53 @@
         // + no meio de cada trecho cria uma dobra; os pontos já criados arrastam
         for (let i = 1; i < P.length; i++) {
           const x = (P[i - 1][0] + P[i][0]) / 2, y = (P[i - 1][1] + P[i][1]) / 2;
+          if (l.traffic && Math.hypot(x - mx, y - my) < 30) continue; // embaixo do quadro não dá para pegar
           H += `<g class="mp-add" data-addpt="${i - 1}" transform="translate(${x} ${y})"><circle r="9"/><path d="M-4 0h8M0 -4v8"/><title>Arraste para criar uma dobra</title></g>`;
         }
         (l.pts || []).forEach((p, i) => { H += `<circle class="mp-bend" data-bend="${i}" cx="${p[0]}" cy="${p[1]}" r="8"><title>Arraste para mover. Duplo clique tira a dobra.</title></circle>`; });
       }
     });
     $("gL").innerHTML = L; $("gB").innerHTML = B; $("gH").innerHTML = H;
-    // ajusta a largura de cada quadro ao texto de verdade
-    $("gB").querySelectorAll(".mp-box").forEach((g) => {
+    // largura automática: ajusta ao texto de verdade
+    $("gB").querySelectorAll(".mp-box:not(.fixed)").forEach((g) => {
       const texts = [...g.querySelectorAll("text")];
       let w = 0;
       try { texts.forEach((t) => { w = Math.max(w, t.getComputedTextLength()); }); } catch (e) { return; }
       if (!w) return;
-      const rect = g.querySelector("rect"), old = Number(rect.getAttribute("width")), nw = Math.ceil(w + 18);
-      const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute("transform"));
+      const rect = g.querySelector("rect"), old = Number(rect.getAttribute("width")), nw = Math.ceil(w + 20);
+      const mm = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute("transform"));
       rect.setAttribute("width", nw);
       texts.forEach((t) => t.setAttribute("x", nw / 2));
-      if (m) g.setAttribute("transform", `translate(${Number(m[1]) + (old - nw) / 2} ${m[2]})`);
+      if (mm) g.setAttribute("transform", `translate(${Number(mm[1]) + (old - nw) / 2} ${mm[2]})`);
     });
   }
 
+  const S = 58; // lado do quadrado de cada host
   function render(keepSide) {
     const m = cur();
     st = statuses(m);
+    depth = depths(m);
     let N = "";
     m.nodes.forEach((n) => {
       const s = st[n.id];
       const on = (sel && sel.kind === "node" && sel.id === n.id) || linkFrom === n.id ? " sel" : "";
       const sub = [n.ip, n.port].filter(Boolean).join(" · ");
       const tip = `${n.label || ""}${sub ? "\n" + sub : ""}\n${describe(n, s)}`;
-      N += `<g class="mp-node ${s}${on}${n.ref === "rb" ? " root" : ""}" data-node="${esc(n.id)}" transform="translate(${n.x} ${n.y})">`
+      const root = n.ref === "rb";
+      const sz = root ? S + 10 : S;
+      N += `<g class="mp-node ${s}${on}${root ? " root" : ""}" data-node="${esc(n.id)}" transform="translate(${n.x} ${n.y})">`
         + `<title>${esc(tip)}</title>`
-        + `<circle class="halo" r="${R + 7}"/><circle class="disc" r="${R}"/>`
-        + `<g class="ico">${iconSvg(n.icon, 30)}</g>`
-        + `<text class="nl" y="${R + 20}" text-anchor="middle">${esc(n.label || "")}</text>`
-        + (sub ? `<text class="ns" y="${R + 36}" text-anchor="middle">${esc(sub)}</text>` : "")
+        + (root ? `<circle class="glow" r="${sz * 1.5}"/>` : "")
+        + `<rect class="halo" x="${-sz / 2 - 7}" y="${-sz / 2 - 7}" width="${sz + 14}" height="${sz + 14}" rx="14"/>`
+        + `<rect class="disc" x="${-sz / 2}" y="${-sz / 2}" width="${sz}" height="${sz}" rx="10"/>`
+        + `<g class="ico">${iconSvg(n.icon, root ? 32 : 28)}</g>`
+        + `<text class="nl" y="${sz / 2 + 20}" text-anchor="middle">${esc(n.label || "")}</text>`
+        + (sub ? `<text class="ns" y="${sz / 2 + 36}" text-anchor="middle">${esc(sub)}</text>` : "")
         + "</g>";
     });
-    svg.innerHTML = `<g id="gL"></g><g id="gN">${N}</g><g id="gB"></g><g id="gH"></g>`;
+    svg.innerHTML = `<defs><radialGradient id="mpGlow"><stop offset="0" stop-color="#2aa9ff" stop-opacity=".45"/><stop offset="1" stop-color="#2aa9ff" stop-opacity="0"/></radialGradient>`
+      + `<radialGradient id="mpGlowRed"><stop offset="0" stop-color="#ff4d4f" stop-opacity=".5"/><stop offset="1" stop-color="#ff4d4f" stop-opacity="0"/></radialGradient></defs>`
+      + `<g id="gL"></g><g id="gN">${N}</g><g id="gB"></g><g id="gH"></g>`;
     drawLinks();
     $("mpEmpty").hidden = m.nodes.length > 0;
     if (keepSide) return;
@@ -284,10 +332,19 @@
       const t = l.traffic ? traffic(l.traffic) || {} : null;
       side.innerHTML = `<div class="mp-sh"><b>Ligação</b><button type="button" class="x" data-close>×</button></div>
         <p class="mp-muted">${esc(a?.label || "?")} ⟷ ${esc(b?.label || "?")}</p>
-        ${t && !editing ? `<div class="mp-kv"><span>TX</span><b>${fmtBps(t.tx)}</b></div><div class="mp-kv"><span>RX</span><b>${fmtBps(t.rx)}</b></div>` : ""}
+        ${t && !editing ? `<div class="mp-kv"><span>TX</span><b>${fmtBps(t.tx)}</b></div><div class="mp-kv"><span>RX</span><b>${fmtBps(t.rx)}</b></div>
+          <div class="mp-kv"><span>↓ Download</span><b>${fmtBps(t.down)}</b></div><div class="mp-kv"><span>↑ Upload</span><b>${fmtBps(t.up)}</b></div>` : ""}
         ${editing ? `<label>Nome da rota<input data-f="label" maxlength="40" value="${esc(l.label || "")}" placeholder="Ex.: DC x POP Centro"></label>
         <label>Tráfego na linha<select data-f="traffic">${trafficOptions(l.traffic)}</select></label>
-        <label>Velocidade (SPEED)<input data-f="speed" maxlength="20" value="${esc(l.speed || "")}" placeholder="Ex.: 10 Gbps"></label>
+        ${l.traffic ? `<label>Velocidade (SPEED)<input data-f="speed" maxlength="20" value="${esc(l.speed || "")}" placeholder="Ex.: 10 Gbps (vazio = a do link)"></label>
+        <fieldset class="mp-fields"><legend>O que aparece no quadro</legend>
+          ${FIELDS.map(([k, n]) => `<label class="ck"><input type="checkbox" data-show="${k}"${(l.show || DEF_SHOW).includes(k) ? " checked" : ""}> ${n}</label>`).join("")}
+        </fieldset>
+        <div class="mp-row2">
+          <label>Largura (px)<input type="number" data-f="bw" min="0" max="600" step="10" value="${l.bw || ""}" placeholder="auto"></label>
+          <label>Tamanho do texto<input type="range" data-f="bs" min="60" max="250" step="10" value="${l.bs || 100}"><small>${l.bs || 100}%</small></label>
+        </div>
+        <p class="mp-muted">Arraste o quadro para mudar de lugar.${l.bo ? ' <a href="#" data-box-center>Voltar para o meio da linha</a>' : ""}</p>` : ""}
         <p class="mp-muted">Dobras: arraste o <b>+</b> no meio da linha para criar uma, arraste o ponto para mover, duplo clique no ponto para tirar.</p>
         <div class="mp-row"><button type="button" class="btn sec sm" data-elbow>⌐ Dobra em L</button><button type="button" class="btn sec sm" data-straight>Deixar reta</button></div>
         <button type="button" class="btn danger sm" data-del-link>Apagar ligação</button>` : ""}`;
@@ -323,9 +380,22 @@
 
   side.addEventListener("input", (ev) => {
     const f = ev.target.dataset.f;
-    if (!f || !editing || !sel) return;
+    const showKey = ev.target.dataset.show;
+    if ((!f && !showKey) || !editing || !sel) return;
     const obj = sel.kind === "node" ? nodeById(sel.id) : draft.links.find((x) => x.id === sel.id);
     if (!obj) return;
+    if (showKey) {
+      const set = new Set(obj.show || DEF_SHOW);
+      if (ev.target.checked) set.add(showKey); else set.delete(showKey);
+      obj.show = FIELDS.map((x) => x[0]).filter((k) => set.has(k));
+      dirty = true; renderNodesOnly(); return;
+    }
+    if (f === "bw" || f === "bs") {
+      const v = Number(ev.target.value) || 0;
+      if (f === "bw") { if (v >= 40) obj.bw = Math.min(600, v); else delete obj.bw; }
+      else { obj.bs = v; const sm = ev.target.parentElement.querySelector("small"); if (sm) sm.textContent = v + "%"; }
+      dirty = true; renderNodesOnly(); return;
+    }
     obj[f] = ev.target.value;
     if (f === "ref") {
       // ao escolher o que monitora, preenche nome, IP e porta que estiverem vazios
@@ -345,6 +415,11 @@
   function renderNodesOnly() { render(true); }
 
   side.addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-box-center]")) {
+      ev.preventDefault();
+      const l = draft.links.find((x) => x.id === sel.id); if (l) { delete l.bo; dirty = true; render(); }
+      return;
+    }
     const t = ev.target.closest("button");
     if (!t) return;
     if (t.hasAttribute("data-close")) { sel = null; render(); }
@@ -407,6 +482,16 @@
       svg.setPointerCapture(ev.pointerId);
       return;
     }
+    const bx = ev.target.closest("[data-box]");
+    if (editing && bx) {
+      const l = draft.links.find((x) => x.id === bx.dataset.link);
+      const was = sel && sel.kind === "link" && sel.id === l.id;
+      sel = { kind: "link", id: l.id };
+      if (!was) render();
+      drag = { kind: "box", l, sx: ev.clientX, sy: ev.clientY, p0: p, bo0: [...(l.bo || [0, 0])], moved: false };
+      svg.setPointerCapture(ev.pointerId);
+      return;
+    }
     if (lk) { sel = { kind: "link", id: lk.dataset.link }; render(); return; }
     drag = { kind: "pan", sx: ev.clientX, sy: ev.clientY, vb: { ...vb }, moved: false };
     svg.setPointerCapture(ev.pointerId);
@@ -423,7 +508,11 @@
     if (!drag) return;
     if (Math.abs(ev.clientX - drag.sx) + Math.abs(ev.clientY - drag.sy) > 4) drag.moved = true;
     if (!drag.moved) return;
-    if (drag.kind === "bend") {
+    if (drag.kind === "box") {
+      const p = toMap(ev);
+      drag.l.bo = [Math.round(drag.bo0[0] + p.x - drag.p0.x), Math.round(drag.bo0[1] + p.y - drag.p0.y)];
+      dirty = true; drawLinks();
+    } else if (drag.kind === "bend") {
       const p = toMap(ev);
       drag.l.pts[drag.i] = [Math.round(p.x / 10) * 10, Math.round(p.y / 10) * 10];
       dirty = true; drawLinks();
@@ -450,7 +539,7 @@
     if (!drag) return;
     const d = drag; drag = null;
     if (d.kind === "node" && !d.moved) { sel = { kind: "node", id: d.id }; render(); }
-    else if (d.kind === "node" || d.kind === "bend") render();
+    else if (d.kind === "node" || d.kind === "bend" || d.kind === "box") render();
     else if (d.kind === "pan" && !d.moved && sel) { sel = null; render(); }
   };
   svg.addEventListener("pointerup", endDrag);

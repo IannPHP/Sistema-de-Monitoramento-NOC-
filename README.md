@@ -222,15 +222,15 @@ O menu lateral recolhe para só os ícones no botão `‹` do topo; o navegador 
 ## 7. No ar na VPS, com HTTPS e um subdomínio por provedor
 
 Cada provedor tem uma cópia própria do painel (banco e senhas separados) numa porta local, e um proxy
-(Caddy, em `proxy/`) responde por `<provedor>.codexbox.tech` com HTTPS automático.
+(Caddy, em `proxy/`) responde por `<provedor>.codexbox.com.br` com HTTPS automático.
 
 **DNS** (no painel do domínio): registro `A` com nome `*` (curinga) apontando para o IP da VPS. Assim qualquer
-`algo.codexbox.tech` já chega na VPS.
+`algo.codexbox.com.br` já chega na VPS.
 
 **Painel de um provedor** (ex.: DW em `/opt/noc-dw`), no `.env`:
 
 ```
-APP_URL=https://dw.codexbox.tech
+APP_URL=https://dw.codexbox.com.br
 NOC_HTTP_PORT=127.0.0.1:8101
 ```
 

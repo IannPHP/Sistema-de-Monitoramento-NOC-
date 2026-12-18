@@ -1,6 +1,6 @@
 # Proxy com HTTPS automático (Caddy) na frente de todos os painéis da VPS.
 # Cada provedor é uma cópia do painel numa porta local (ex.: 127.0.0.1:8101),
-# e o Caddy responde por <provedor>.codexbox.tech com certificado Let's Encrypt.
+# e o Caddy responde por <provedor>.codexbox.com.br com certificado Let's Encrypt.
 #   cd /opt/proxy && docker compose up -d          sobe o proxy
 #   docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile   depois de mudar o Caddyfile
 services:

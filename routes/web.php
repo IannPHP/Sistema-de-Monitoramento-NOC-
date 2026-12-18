@@ -31,6 +31,8 @@ Route::middleware(['auth', 'papel:admin,tecnico,visualizador'])->group(function 
     });
 });
 
+Route::post('api/layout', [NocApiController::class, 'saveLayout'])->middleware(['auth', 'papel:admin,tecnico', 'throttle:30,1']);
+
 Route::post('alarmes/{alarm}', [AlarmController::class, 'update'])->name('alarms.update')
     ->middleware(['auth', 'papel:admin,tecnico', 'throttle:60,1']);
 

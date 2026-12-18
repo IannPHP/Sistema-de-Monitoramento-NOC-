@@ -42,6 +42,8 @@ class MikrotikSsh
         return implode(';', [
             ':put ("RES|".[/system resource get cpu-load]."|".[/system resource get free-memory]."|".[/system resource get total-memory]."|".[/system resource get uptime]."|".[/system resource get board-name]."|".[/system resource get version])',
             ':put ("ID|".[/system identity get name])',
+            // sensores (temperatura, voltagem): só leitura; modelo sem sensor não imprime nada
+            ':do {:foreach h in=[/system health find] do={:put ("HL|".[/system health get $h name]."|".[/system health get $h value])}} on-error={}',
             ':foreach i in=[/interface find] do={:put ("IF|".[/interface get $i name]."|".[/interface get $i rx-byte]."|".[/interface get $i tx-byte]."|".[/interface get $i running]."|".$i)}',
             ':foreach i in=[/ppp active find] do={:put ("PPP|".[/ppp active get $i name]."|".[/ppp active get $i address]."|".[/ppp active get $i caller-id]."|".[/ppp active get $i uptime]."|".[/ppp active get $i service])}',
             ...$this->pingLines(),
@@ -283,6 +285,18 @@ class MikrotikSsh
         $this->ssh = null;
     }
 
+    /** Primeiro sensor que existir na RB (os nomes mudam de modelo para modelo). */
+    private static function firstHealth(array $h, array $names): ?float
+    {
+        foreach ($names as $n) {
+            if (isset($h[$n])) {
+                return $h[$n];
+            }
+        }
+
+        return null;
+    }
+
     public static function parse(string $raw): array
     {
         $res = [];
@@ -292,12 +306,18 @@ class MikrotikSsh
         $link = [];
         $ping = [];
         $queues = [];
+        $health = [];
         foreach (preg_split('/\r?\n/', $raw) as $line) {
             $p = explode('|', trim($line));
             switch ($p[0]) {
                 case 'RES':
                     $res = ['cpu' => (int) ($p[1] ?? 0), 'free' => (int) ($p[2] ?? 0), 'total' => (int) ($p[3] ?? 0),
                         'uptime' => $p[4] ?? null, 'board' => $p[5] ?? null, 'version' => $p[6] ?? null];
+                    break;
+                case 'HL':
+                    if (($p[1] ?? '') !== '' && is_numeric($p[2] ?? null)) {
+                        $health[$p[1]] = (float) $p[2];
+                    }
                     break;
                 case 'ID':
                     $ident = implode('|', array_slice($p, 1)) ?: null;
@@ -359,7 +379,7 @@ class MikrotikSsh
 
         $pppc ??= [];
 
-        return compact('res', 'ident', 'ifaces', 'ppp', 'link', 'ping', 'queues', 'pppc');
+        return compact('res', 'ident', 'ifaces', 'ppp', 'link', 'ping', 'queues', 'pppc', 'health');
     }
 
     public static function uptime(?string $s): ?int
@@ -504,6 +524,9 @@ class MikrotikSsh
         $info = [
             'identity' => $d['ident'], 'board' => $res['board'] ?? null, 'version' => $res['version'] ?? null,
             'uptime_s' => self::uptime($res['uptime'] ?? null), 'cpu' => $samples['rb.cpu'], 'mem_pct' => $samples['rb.mem_pct'],
+            'mem_free' => $res['free'] ?? null, 'mem_total' => $res['total'] ?? null,
+            'temp_c' => self::firstHealth($d['health'] ?? [], ['temperature', 'cpu-temperature', 'board-temperature1', 'sfp-temperature']),
+            'voltage' => self::firstHealth($d['health'] ?? [], ['voltage', 'psu1-voltage']),
             'wan_interface' => $wanName, 'wan_up' => (bool) $samples['wan.up'],
             'link_rate' => $d['link']['rate'] ?? null, 'link_status' => $d['link']['status'] ?? null,
             'wan_pppoe' => $d['pppc'][0] ?? null,

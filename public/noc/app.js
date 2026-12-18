@@ -524,7 +524,6 @@
     renderOthers(o.others);
     renderEquip(o.equip || [], o.ports || [], o.rb);
     renderLinks(o.links || []);
-    renderLinkTiles(o.wan || {}, o.links || []);
     const f = o.features || {};
     document.body.classList.toggle("no-olt", f.olt === false);
     document.body.classList.toggle("no-pppoe", f.pppoe === false);
@@ -550,6 +549,8 @@
     $("todaysub").textContent = `↓ ${bytes(w.today_rx_bytes)} · ↑ ${bytes(w.today_tx_bytes)}`;
     $("wanhint").textContent = w.capacity_bps ? `capacidade ${bps(w.capacity_bps)}` : "";
 
+    // quadros do topo (um por link, RB, PPPoE, OLT e os criados no Editar layout)
+    window.NocCards?.update(o);
     setPingTargets(o.rbping_targets, o.rbping_labels);
     renderOltPorts(o.olt_traffic?.ports);
     renderPingNow(o.rbping);
@@ -638,9 +639,11 @@
   function eqCard(title, count, sub, right, rows, order) {
     const bad = rows.filter((r) => r.st === 0).length, unk = rows.filter((r) => r.st === 1).length;
     const badge = bad ? `<span class="eqb bad">✕ ${bad} com problema</span>` : `<span class="eqb ok">✓ ${rows.length - unk}/${rows.length} OK</span>`;
-    return `<div class="eqcard ${bad ? "bad" : ""}" style="order:${order ?? 0}"><div class="eqh"><div><b>${title}</b><span class="eqn"> · ${count}</span></div>${badge}
+    // muitas linhas: o quadro ocupa a largura toda e as linhas ficam em 2 colunas (ou mais, em tela grande)
+    const wide = rows.length > 8 ? "wide" : "";
+    return `<div class="eqcard ${bad ? "bad" : ""} ${wide}" style="order:${order ?? 0}"><div class="eqh"><div><b>${title}</b><span class="eqn"> · ${count}</span></div>${badge}
       <div class="eqsub">${sub}</div><div class="eqtot">${right}</div></div>
-      ${rows.sort((a, b) => a.st - b.st).map((r) => r.html).join("")}</div>`;
+      <div class="eqrows">${rows.sort((a, b) => a.st - b.st).map((r) => r.html).join("")}</div></div>`;
   }
   function eqRow(st, name, sub, sp, val, ms, title, icon) {
     const cls = st === 0 ? "down" : st === 1 ? "unk" : "ok";

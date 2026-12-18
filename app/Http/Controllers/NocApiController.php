@@ -7,6 +7,7 @@ use App\Models\Device;
 use App\Services\Noc\MikrotikRunner;
 use App\Services\Noc\Store;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * API JSON consumida pelo painel (public/noc/app.js).
@@ -80,6 +81,9 @@ class NocApiController extends Controller
             'alerts' => $alerts,
             'alarms' => $this->alarmBadge(),
             'others' => $others->map(fn (Device $d) => $this->other($d, $now, $poll))->all(),
+            // layout do painel (Editar layout): ordem, informações de cada quadro e blocos escondidos
+            'layout' => Store::getState('ui.layout')[1],
+            'can_edit' => (bool) $r->user()?->canManageDevices(),
         ];
 
         if ($rbDev) {
@@ -244,6 +248,42 @@ class NocApiController extends Controller
         }
 
         return null;
+    }
+
+    /** Salva o layout do painel (só admin e técnico). null = volta ao padrão. */
+    public function saveLayout(Request $r)
+    {
+        abort_unless($r->user()?->canManageDevices(), 403);
+        $raw = $r->input('layout');
+        if ($raw === null) {
+            DB::table('noc_state')->where('name', 'ui.layout')->delete();
+
+            return ['ok' => true];
+        }
+        abort_unless(is_array($raw) && strlen((string) json_encode($raw)) <= 30000, 422, 'Layout inválido');
+        $txt = fn ($v, $n) => mb_substr(trim((string) $v), 0, $n);
+        $cards = [];
+        foreach (array_slice((array) ($raw['cards'] ?? []), 0, 80) as $c) {
+            if (! is_array($c) || ! preg_match('/^[a-z]+(:[A-Za-z0-9_\-]{1,80})?$/', (string) ($c['id'] ?? ''))) {
+                continue;
+            }
+            $cards[] = array_filter([
+                'id' => (string) $c['id'],
+                'title' => isset($c['title']) ? $txt($c['title'], 60) : null,
+                'hidden' => ! empty($c['hidden']) ?: null,
+                'metrics' => isset($c['metrics']) ? array_values(array_filter(array_map(fn ($m) => $txt($m, 120), array_slice((array) $c['metrics'], 0, 16)),
+                    fn ($m) => preg_match('/^[a-z]+(\.[^\s]{1,100})?$/u', $m))) : null,
+            ], fn ($v) => $v !== null);
+        }
+        $sections = [];
+        foreach ((array) ($raw['sections'] ?? []) as $id => $sv) {
+            if (preg_match('/^[a-z0-9\-]{1,40}$/', (string) $id) && is_array($sv)) {
+                $sections[$id] = ['order' => (int) ($sv['order'] ?? 0), 'hidden' => ! empty($sv['hidden'])];
+            }
+        }
+        Store::setState('ui.layout', ['v' => 1, 'cards' => $cards, 'sections' => (object) $sections]);
+
+        return ['ok' => true];
     }
 
     public function series(Request $r)

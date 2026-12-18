@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{ csrf_token() }}">
 <title>Painel NOC · {{ config('noc.client_name') }}</title>
 @include('partials.meta')
 <link rel="stylesheet" href="/noc/uPlot.min.css">
@@ -28,13 +29,16 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
     <em id="bellcount" @class(['crit' => $bellCount && (clone $bellOpen)->whereIn('level', ['critico', 'desastre'])->exists()]) @if (!$bellCount) hidden @endif>{{ $bellCount }}</em>
   </a>
+  <button type="button" class="nc-editbtn" id="nc-edit" hidden title="Mover, esconder e escolher as informações de cada quadro">✎ Editar layout</button>
   <div class="live"><span class="dot" id="dot"></span><span id="updated">conectando…</span></div>
 </header>
 
 <main>
   <div class="banner info" id="setup">Nenhum equipamento cadastrado ainda. @if (auth()->user()->canManageDevices())<a href="{{ route('admin.devices.create') }}">Cadastre a RB e a OLT na Administração</a>.@else Peça para um administrador cadastrar a RB e a OLT.@endif</div>
 
-  <section class="tiles" id="tiles">
+  <section class="cards" id="tiles" aria-label="Resumo"></section>
+  {{-- cartões antigos: ficam escondidos (o script ainda preenche alguns campos deles) --}}
+  <section class="tiles" id="legacy-tiles" hidden>
     <div class="tile wt" id="tile-link" style="order:10">
       <div class="label"><span id="wanpre">Link </span><span id="wanif">ether1</span></div>
       <div><span class="status unk" id="wanstatus">—</span></div>
@@ -184,9 +188,18 @@
   <section class="tiles others" id="others-end" hidden></section>
 </main>
 @include('partials.footer')
+<div class="nc-editbar" id="nc-bar" hidden>
+  <span><b>Editando o layout</b> · arraste os quadros para mudar a posição, ✎ escolhe as informações, ▲▼ move os blocos da página</span>
+  <span class="grow"></span>
+  <button type="button" class="btn sec" id="nc-reset">Restaurar padrão</button>
+  <button type="button" class="btn sec" id="nc-cancel">Cancelar</button>
+  <button type="button" class="btn" id="nc-save">Salvar layout</button>
+</div>
+<dialog class="nc-dlg" id="nc-dlg"></dialog>
 
 <script src="/noc/uPlot.iife.min.js"></script>
 <script src="/noc/icons.js?v={{ filemtime(public_path('noc/icons.js')) }}"></script>
+<script src="/noc/cards.js?v={{ filemtime(public_path('noc/cards.js')) }}"></script>
 <script src="/noc/app.js?v={{ filemtime(public_path('noc/app.js')) }}"></script>
 </body>
 </html>

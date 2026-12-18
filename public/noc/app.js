@@ -105,9 +105,14 @@
 
   // altura padrão dos gráficos (compacto, estilo Grafana)
   const CH = window.innerWidth <= 760 ? 190 : 170;
+  // cor de cada linha: a escolhida no painel (clicando na cor da legenda) ou a padrão
+  const colorOf = (el, i, def) => window.NocColors?.get(`${el}:${i}`) || def;
+  // altura: a padrão ou a que o usuário arrastou no Editar layout (--chh no bloco)
+  const chartH = (box) => parseFloat(getComputedStyle(box).getPropertyValue("--chh")) || box._baseH || CH;
   function makeChart(el, series, fmt, opts = {}) {
     const box = $(el);
-    const height = opts.height || CH;
+    box._baseH = opts.height || CH;
+    const height = chartH(box);
     const o = {
       width: box.clientWidth,
       height,
@@ -130,7 +135,7 @@
           size: 70, space: opts.thin ? 22 : 30, values: (u, v) => v.map((x) => (x == null ? "" : fmt(x))),
           splits: opts.log ? (u, ai, min, max) => { const out = []; for (let p = Math.round(Math.log10(min)); Math.pow(10, p) <= max * 1.001; p++) out.push(Math.pow(10, p)); return out; } : undefined },
       ],
-      series: [{}].concat(series.map((s) => ({
+      series: [{}].concat(series.map((s, i) => ({ ...s, color: colorOf(el, i, s.color) })).map((s) => ({
         label: s.label,
         stroke: s.color,
         _color: s.color,
@@ -150,8 +155,8 @@
     // acompanha a largura do painel (zoom, menu recolhido, painel que aparece depois)
     if (!box._ro) {
       box._ro = new ResizeObserver(() => {
-        const c = charts[el], w = box.clientWidth;
-        if (c && w && Math.abs(c.width - w) > 1) c.setSize({ width: w, height: c.height });
+        const c = charts[el], w = box.clientWidth, h = chartH(box);
+        if (c && w && (Math.abs(c.width - w) > 1 || Math.abs(c.height - h) > 1)) c.setSize({ width: w, height: h });
       });
       box._ro.observe(box);
     }
@@ -203,6 +208,8 @@
       tb.className = "lgt";
       box.after(tb);
       tb.addEventListener("click", (e) => {
+        const sw = e.target.closest("i[data-ci]");
+        if (sw && window.NocColors?.can) { window.NocColors.pick(sw, `${el}:${sw.dataset.ci}`, t.series[Number(sw.dataset.ci)]?.color); return; }
         const b = e.target.closest("button[data-m]");
         if (!b) return;
         t.mode = b.dataset.m;
@@ -214,7 +221,8 @@
       const v = (t.data?.[i + 1] || []).filter((x) => x != null);
       const last = v.length ? v[v.length - 1] : null;
       const f = (x) => (x == null ? "—" : t.fmt(x));
-      return `<tr><td><i style="background:${s.color}"></i>${esc(s.label)}</td><td>${v.length ? f(Math.min(...v)) : "—"}</td><td>${v.length ? f(Math.max(...v)) : "—"}</td><td><b>${f(last)}</b></td></tr>`;
+      const col = colorOf(el, i, s.color);
+      return `<tr><td><i data-ci="${i}" style="background:${col}" ${window.NocColors?.can ? 'class="pick" title="Clique para trocar a cor"' : ""}></i>${esc(s.label)}</td><td>${v.length ? f(Math.min(...v)) : "—"}</td><td>${v.length ? f(Math.max(...v)) : "—"}</td><td><b>${f(last)}</b></td></tr>`;
     }).join("");
     const modes = [["auto", "Auto"], ["linear", "Linear"], ["log", "Log"]];
     const scl = `Escala ${modes.map(([m, n]) => `<button type="button" data-m="${m}" class="${t.mode === m ? "on" : ""}">${n}${m === "auto" && t.mode === "auto" && t.log ? " (log)" : ""}</button>`).join("")}`;
@@ -310,11 +318,35 @@
     }
   }
   // etiqueta do link (PRINCIPAL, BACKUP 1...): azul quando fala em principal, laranja nas outras
-  function tagEl(el, t) {
+  function tagEl(el, t, key) {
     el.textContent = t || "";
     el.hidden = !t;
     el.classList.toggle("main", /princ/i.test(t || ""));
+    el.dataset.tagkey = "tag:" + key;
+    el.style.background = window.NocColors?.get("tag:" + key) || "";
+    el.title = window.NocColors?.can ? "Clique para trocar a cor" : "";
   }
+  // cor trocada: refaz só os gráficos cujas linhas mudaram de cor
+  window.NocColors?.onChange.push(() => {
+    Object.entries(traffic).forEach(([el, t]) => {
+      const u = charts[el];
+      if (!u || !$(el)) return;
+      const changed = t.series.some((s, i) => (u.series[i + 1]?._color || "") !== colorOf(el, i, s.color));
+      if (!changed) { trafficTable(el); return; }
+      makeChart(el, t.series, t.fmt, { ...t.opts, thin: true, log: t.log });
+      if (t.data) setTraffic(el, t.data); else trafficTable(el);
+    });
+  });
+  window.NocCharts = {
+    resizeAll() {
+      Object.entries(charts).forEach(([id, u]) => {
+        const box = $(id);
+        if (!box || !u) return;
+        const w = box.clientWidth, h = chartH(box);
+        if (w && (Math.abs(u.width - w) > 1 || Math.abs(u.height - h) > 1)) u.setSize({ width: w, height: h });
+      });
+    },
+  };
   function renderLinks(list) {
     // links lado a lado: o principal e os extras dividem a largura e se ajustam (no celular, um embaixo do outro)
     const box = $("linkgrid");
@@ -324,7 +356,7 @@
       linkKeys.forEach((k) => { delete charts["c-xl-" + k]; delete traffic["c-xl-" + k]; });
       linkKeys = list.map((l) => l.key);
       box.querySelectorAll(".wanrow.xl").forEach((e) => e.remove());
-      box.insertAdjacentHTML("beforeend", list.map((l) => `<div class="wanrow xl">
+      box.insertAdjacentHTML("beforeend", list.map((l) => `<div class="wanrow xl" data-sz="l:${esc(l.key)}">
         <div class="panel lpanel">
           <h2><span class="ltag" id="xl-tag-${l.key}"></span><span class="ltt">Tráfego do link: <b>${l.icon && window.nocIcon ? nocIcon(l.icon) : ""}${esc(l.label)}</b></span><span class="xst" id="xl-st-${l.key}"></span>
             <span class="hint right" id="xl-pp-${l.key}"></span></h2>
@@ -339,7 +371,7 @@
     list.forEach((l) => {
       $("xl-dn-" + l.key).innerHTML = bps(l.rx_bps);
       $("xl-up-" + l.key).innerHTML = bps(l.tx_bps);
-      tagEl($("xl-tag-" + l.key), l.tag);
+      tagEl($("xl-tag-" + l.key), l.tag, l.key);
       const st = $("xl-st-" + l.key);
       st.className = "xst " + (l.running === false ? "down" : l.running == null ? "unk" : "ok");
       st.textContent = l.running === false ? "DOWN" : l.running == null ? "sem leitura" : "UP";
@@ -541,7 +573,7 @@
     $("wanif").innerHTML = `${w.icon && window.nocIcon ? nocIcon(w.icon) : ""}${esc(w.label || w.interface || "")}`;
     // nome da porta (ether1...) não aparece no painel: só o nome do link (o cadastro na Administração)
     $("wanif2").innerHTML = `${w.icon && window.nocIcon ? nocIcon(w.icon) : ""}${esc(w.label || "Link principal")}`;
-    tagEl($("wantag"), w.tag);
+    tagEl($("wantag"), w.tag, "main");
     $("wanst").className = "xst " + (w.up == null ? "unk" : w.up ? "ok" : "down");
     $("wanst").textContent = w.up == null ? "sem leitura" : w.up ? "UP" : "DOWN";
     setStatus($("wanstatus"), w.up, w.up == null ? "Sem dados" : w.up ? "UP" : "DOWN");
@@ -651,7 +683,8 @@
     const badge = bad ? `<span class="eqb bad">✕ ${bad} com problema</span>` : `<span class="eqb ok">✓ ${rows.length - unk}/${rows.length} OK</span>`;
     // muitas linhas: o quadro ocupa a largura toda e as linhas ficam em 2 colunas (ou mais, em tela grande)
     const wide = rows.length > 8 ? "wide" : "";
-    return `<div class="eqcard ${bad ? "bad" : ""} ${wide}" style="order:${order ?? 0}"><div class="eqh"><div><b>${title}</b><span class="eqn"> · ${count}</span></div>${badge}
+    const sz = "e:" + String(title).replace(/<[^>]*>/g, "").normalize("NFD").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+    return `<div class="eqcard ${bad ? "bad" : ""} ${wide}" data-sz="${sz}" style="order:${order ?? 0}"><div class="eqh"><div><b>${title}</b><span class="eqn"> · ${count}</span></div>${badge}
       <div class="eqsub">${sub}</div><div class="eqtot">${right}</div></div>
       <div class="eqrows">${rows.sort((a, b) => a.st - b.st).map((r) => r.html).join("")}</div></div>`;
   }
@@ -813,6 +846,7 @@
       el.onchange = () => { sel[key] = el.value; localStorage.setItem("noc." + key, el.value); refreshAll(); };
     }
   }
+  window.NocRefresh = () => loadOverview();
   function refreshAll() { loadOverview(); loadSessions(); loadOnus(); loadUsage(); loadSeries(); }
 
   // ---------------------------------------------------------------- ciclo

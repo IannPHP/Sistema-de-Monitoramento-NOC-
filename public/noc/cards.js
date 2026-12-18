@@ -101,7 +101,7 @@
 
   // ------------------------------------------------------------ quadros padrão
   function defaults(o, links) {
-    const out = links.map((l) => ({ id: "link:" + l.key, title: l.label, tag: l.tag, ico: l.icon ? icon(l.icon) : LINKICO, pill: l.running,
+    const out = links.map((l) => ({ id: "link:" + l.key, link: { key: l.key, interface: l.interface, main: l.key === "main" }, title: l.label, tag: l.tag, ico: l.icon ? icon(l.icon) : LINKICO, pill: l.running,
       metrics: l.key === "main" ? ["link.main.info", "link.main.dn", "link.main.up", "link.main.today", "link.main.peak"]
         : [`link.${l.key}.info`, `link.${l.key}.dn`, `link.${l.key}.up`, `link.${l.key}.today`, `link.${l.key}.state`] }));
     const f = o.features || {};
@@ -131,7 +131,7 @@
       if (s.id.startsWith("host:")) { cards.push({ id: s.id, host: true, hidden: s.hidden }); return; }
       const base = byId.get(s.id) || (s.id.startsWith("custom:") ? { id: s.id, title: "Novo quadro", ico: "", metrics: [] } : null);
       if (!base) return;   // link removido, OLT que não existe mais...
-      cards.push({ ...base, title: s.title || base.title, metrics: s.metrics || base.metrics, hidden: !!s.hidden, custom: s.id.startsWith("custom:") });
+      cards.push({ ...base, title: base.link ? base.title : s.title || base.title, metrics: s.metrics || base.metrics, hidden: !!s.hidden, custom: s.id.startsWith("custom:") });
     });
     def.forEach((c) => { if (!seen.has(c.id)) cards.push(c); });   // quadro novo (link novo...) entra no fim
     return { cards, M };
@@ -158,19 +158,153 @@
     flush();
     const st = c.pill === false ? "down" : c.pill == null ? "unk" : "ok";
     const pillTxt = c.pill === undefined ? "" : c.pill === false ? (c.pillOff || "DOWN") : c.pill == null ? "SEM DADOS" : (c.pillOn || "UP");
-    const span = nvals > 8 ? 3 : nvals > 4 ? 2 : 1;
-    return { span, html: `${c.tag ? `<div class="nc-tag"><span class="ltag${/princ/i.test(c.tag) ? " main" : ""}">${esc(c.tag)}</span></div>` : ""}<div class="nc-h">${c.ico || ""}<b title="${esc(c.title)}">${esc(c.title)}</b>${pillTxt ? `<span class="xst ${st}">● ${pillTxt}</span>` : ""}</div>${html || '<div class="nc-line muted">Sem informações. Use ✎ para escolher.</div>'}` };
+    const span = 1;   // a largura agora é do usuário (arrastar o canto no Editar layout); as informações quebram em linhas
+    const tk = c.link ? "tag:" + c.link.key : "", tcol = tk && Colors.get(tk);
+    return { span, html: `${c.tag ? `<div class="nc-tag"><span class="ltag${/princ/i.test(c.tag) ? " main" : ""}" data-tagkey="${esc(tk)}"${tcol ? ` style="background:${tcol}"` : ""}>${esc(c.tag)}</span></div>` : ""}<div class="nc-h">${c.ico || ""}<b title="${esc(c.title)}">${esc(c.title)}</b>${pillTxt ? `<span class="xst ${st}">● ${pillTxt}</span>` : ""}</div>${html || '<div class="nc-line muted">Sem informações. Use ✎ para escolher.</div>'}` };
   }
+
+  // ------------------------------------------------------------ cores (igual ao Grafana: clica na cor e escolhe)
+  // Chaves: "<id do gráfico>:<n da série>" (ex.: c-wan:0 = Download) e "tag:<link>" (etiqueta PRINCIPAL/BACKUP).
+  // Ficam no servidor e valem para todos; só admin e técnico mudam.
+  const PALETTE = [
+    ["Vermelho", ["#c4162a", "#e02f44", "#f2495c", "#ff7383", "#ffa6b0"]],
+    ["Laranja", ["#fa6400", "#ff780a", "#ff9830", "#ffb357", "#ffcb7d"]],
+    ["Amarelo", ["#e0b400", "#f2cc0c", "#fade2a", "#ffee52", "#fff899"]],
+    ["Verde", ["#37872d", "#56a64b", "#73bf69", "#96d98d", "#c8f2c2"]],
+    ["Azul", ["#1f60c4", "#3274d9", "#5794f2", "#8ab8ff", "#c0d8ff"]],
+    ["Roxo", ["#8f3bb8", "#a352cc", "#b877d9", "#ca95e5", "#deb6f2"]],
+    ["Ciano", ["#0a7d8c", "#0fa3b1", "#2fd8e8", "#7ae6f0", "#bff3f8"]],
+    ["Cinza", ["#464c54", "#6e7681", "#9aa3ad", "#c7cdd3", "#ffffff"]],
+  ];
+  const Colors = {
+    map: {}, can: false, onChange: [],
+    get(k) { return this.map[k] || ""; },
+    set(m) {
+      const was = JSON.stringify(this.map);
+      this.map = m && typeof m === "object" && !Array.isArray(m) ? m : {};
+      if (JSON.stringify(this.map) !== was) this.onChange.forEach((f) => f());
+    },
+    async save(key, color) {
+      const token = document.querySelector('meta[name="csrf-token"]')?.content;
+      const r = await fetch("api/colors", { method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-TOKEN": token }, body: JSON.stringify({ key, color }) });
+      if (!r.ok) { alert("Não foi possível salvar a cor (HTTP " + r.status + ")."); return; }
+      this.set((await r.json()).colors);
+    },
+    // abre a paleta ao lado do elemento clicado
+    pick(anchor, key, current) {
+      if (!this.can) return;
+      document.querySelector(".ncpick")?.remove();
+      const pop = document.createElement("div");
+      pop.className = "ncpick";
+      const cur = (this.get(key) || current || "").toLowerCase();
+      pop.innerHTML = `<div class="ncp-h">Cor</div>` + PALETTE.map(([n, list]) => `<div class="ncp-row"><span>${n}</span>${list.map((c, i) =>
+        `<button type="button" data-c="${c}" class="${i === 2 ? "big" : ""} ${c === cur ? "on" : ""}" style="background:${c}" title="${c}"></button>`).join("")}</div>`).join("") +
+        `<div class="ncp-f"><label>Personalizada <input type="color" value="${/^#[0-9a-f]{6}$/i.test(cur) ? cur : "#5794f2"}"></label><button type="button" data-c="" class="ncp-def">Padrão</button></div>`;
+      document.body.appendChild(pop);
+      const z = Number(document.documentElement.style.zoom) || 1, r = anchor.getBoundingClientRect();
+      const W = pop.offsetWidth, H = pop.offsetHeight, vw = window.innerWidth / z, vh = window.innerHeight / z;
+      let left = r.left / z, top = r.bottom / z + 6;
+      if (left + W > vw - 8) left = vw - W - 8;
+      if (top + H > vh - 8) top = Math.max(8, r.top / z - H - 6);
+      pop.style.left = left + "px"; pop.style.top = top + "px";
+      const done = (c) => { pop.remove(); document.removeEventListener("pointerdown", outside, true); this.save(key, c || null); };
+      pop.addEventListener("click", (e) => { const b = e.target.closest("button[data-c]"); if (b) done(b.dataset.c); });
+      pop.querySelector('input[type="color"]').addEventListener("change", (e) => done(e.target.value));
+      const outside = (e) => { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener("pointerdown", outside, true); } };
+      setTimeout(() => document.addEventListener("pointerdown", outside, true));
+    },
+  };
+  window.NocColors = Colors;
+  // clique na etiqueta (PRINCIPAL/BACKUP) em qualquer lugar da página: troca a cor dela
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest(".ltag[data-tagkey]");
+    if (t && t.dataset.tagkey && Colors.can) { e.preventDefault(); Colors.pick(t, t.dataset.tagkey, getComputedStyle(t).backgroundColor); }
+  });
+  Colors.onChange.push(() => {
+    document.querySelectorAll(".ltag[data-tagkey]").forEach((t) => (t.style.background = Colors.get(t.dataset.tagkey)));
+  });
+
+  // ------------------------------------------------------------ tamanho de cada quadro (arrastar o canto, como janela)
+  // Chaves: t:<quadro do topo>, s:<bloco da página>, l:<link>, e:<quadro de equipamentos>. w = colunas, h = altura.
+  const zoomNow = () => Number(document.documentElement.style.zoom) || 1;
+  const gridCols = (grid) => {
+    const cs = getComputedStyle(grid);
+    const tr = cs.gridTemplateColumns.split(" ").filter((x) => x && x !== "0px");
+    return { cols: tr.length, colW: parseFloat(tr[0]) || 0, gap: parseFloat(cs.columnGap) || 0 };
+  };
+  function sizesNow() {
+    const L = (editing ? draft : layout) || {};
+    return L.sizes && !Array.isArray(L.sizes) ? L.sizes : {};
+  }
+  function applySizes() {
+    const S = window.innerWidth > 760 ? sizesNow() : {};   // no celular fica um embaixo do outro
+    document.querySelectorAll("[data-sz]").forEach((el) => {
+      const z = S[el.dataset.sz] || {};
+      el.dataset.w = z.w || "";
+      const hasChart = !!el.querySelector(".chart");
+      el.style.setProperty("--chh", hasChart && z.h ? z.h + "px" : "");
+      el.style.minHeight = !hasChart && z.h ? z.h + "px" : "";
+      el.classList.toggle("sized", !!(z.w || z.h));
+      let hd = el.querySelector(":scope > .nc-rs");
+      if (editing && !hd && window.innerWidth > 760) {
+        el.insertAdjacentHTML("beforeend", `<span class="nc-rs" title="Arraste para mudar o tamanho · clique duas vezes para voltar ao padrão"></span>`);
+      } else if (!editing && hd) hd.remove();
+    });
+    window.NocCharts?.resizeAll();
+    fillAll();
+  }
+  window.NocSizes = applySizes;
+  document.addEventListener("dblclick", (e) => {
+    const hd = e.target.closest(".nc-rs");
+    if (!hd || !editing) return;
+    const el = hd.parentElement;
+    delete (draft.sizes ||= {})[el.dataset.sz];
+    applySizes();
+  });
+  document.addEventListener("pointerdown", (e) => {
+    const hd = e.target.closest(".nc-rs");
+    if (!hd || !editing) return;
+    e.preventDefault(); e.stopPropagation();
+    const el = hd.parentElement, grid = el.parentElement, z = zoomNow();
+    const g = gridCols(grid);
+    const r = el.getBoundingClientRect();
+    const chart = el.querySelector(".chart");
+    const x0 = e.clientX, y0 = e.clientY, w0 = r.width / z, h0 = r.height / z;
+    const ch0 = chart ? chart.getBoundingClientRect().height / z : 0;
+    let w = Number(el.dataset.w) || Math.max(1, Math.round((w0 + g.gap) / (g.colW + g.gap))), h = null, raf = 0;
+    document.body.classList.add("resizing");
+    const mv = (ev) => {
+      const dx = (ev.clientX - x0) / z, dy = (ev.clientY - y0) / z;
+      w = Math.max(1, Math.min(g.cols, Math.round((w0 + dx + g.gap) / (g.colW + g.gap))));
+      el.style.gridColumn = `span ${w}`;
+      el.dataset.w = w;
+      if (chart) { h = Math.round(Math.max(80, ch0 + dy)); el.style.setProperty("--chh", h + "px"); }
+      else { h = Math.round(Math.max(60, h0 + dy)); el.style.minHeight = h + "px"; }
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => window.NocCharts?.resizeAll());
+    };
+    const up = () => {
+      document.removeEventListener("pointermove", mv);
+      document.removeEventListener("pointerup", up);
+      document.body.classList.remove("resizing");
+      if (h == null) return;   // só clicou
+      (draft.sizes ||= {})[el.dataset.sz] = { w, h };
+      applySizes();
+    };
+    document.addEventListener("pointermove", mv);
+    document.addEventListener("pointerup", up);
+  }, true);
 
   // ------------------------------------------------------------ sem buraco na tela
   // Cada linha da grade é completada: o último quadro de uma linha que sobraria vazia estica até a borda.
   function fillGaps(grid) {
     if (!grid) return;
     const items = [...grid.children].filter((el) => !el.hidden && el.id !== "nc-add");
-    items.forEach((el) => (el.style.gridColumn = ""));
+    const { cols } = gridCols(grid);
+    // largura escolhida pelo usuário (data-w) ou a do CSS
+    items.forEach((el) => (el.style.gridColumn = el.dataset.w && cols > 1 ? `span ${Math.min(cols, Number(el.dataset.w))}` : ""));
     if (document.body.classList.contains("editing")) return;   // no modo edição fica como está, para arrastar
-    const cs = getComputedStyle(grid);
-    const cols = cs.gridTemplateColumns.split(" ").filter(Boolean).length;
     if (cols < 2) return;
     const vis = items.map((el, i) => ({ el, i, cs: getComputedStyle(el) })).filter((x) => x.cs.display !== "none")
       .sort((a, b) => (Number(a.cs.order) || 0) - (Number(b.cs.order) || 0) || a.i - b.i);
@@ -194,6 +328,7 @@
   function fillAll() {
     fillGaps($("tiles"));
     fillGaps(document.querySelector("main > section.grid"));
+    fillGaps($("linkgrid"));
     fillGaps($("equip"));
   }
   let fillT = 0;
@@ -245,7 +380,8 @@
       const r = cardHtml(c, M);
       el.innerHTML = r.html + (editing ? `<div class="nc-tools"><button type="button" data-a="ed" title="Editar informações">✎</button><button type="button" data-a="hide" title="${c.hidden ? "Mostrar" : "Esconder"}">${c.hidden ? "👁" : "⦸"}</button></div>` : "");
       el.style.order = order;
-      el.className = `tile ncard sp-${r.span} ${c.pill === false ? "isdown" : ""} ${c.hidden ? "nc-hidden" : ""}`;
+      el.dataset.sz = "t:" + c.id;
+      el.className = `tile ncard ${c.pill === false ? "isdown" : ""} ${c.hidden ? "nc-hidden" : ""}`;
       el.hidden = !!c.hidden && !editing;
       el.draggable = editing;
     });
@@ -253,6 +389,7 @@
     // hosts do topo também se movem no modo edição
     box.querySelectorAll(".htile").forEach((el) => {
       el.dataset.card = el.dataset.card || "host:" + el.id.slice(5);
+      el.dataset.sz = "t:" + el.dataset.card;
       el.draggable = editing;
       if (!el.querySelector(".nc-tools") && editing) el.insertAdjacentHTML("beforeend", `<div class="nc-tools"><button type="button" data-a="hide" title="Esconder">⦸</button></div>`);
       if (!editing) el.querySelector(".nc-tools")?.remove();
@@ -263,7 +400,7 @@
     } else if (!editing && add) add.remove();
     if ($("nc-add")) $("nc-add").style.order = 9999;
     sections();
-    fillAll();
+    applySizes();
   }
 
   // ------------------------------------------------------------ blocos da página (gráficos, quadros...)
@@ -278,6 +415,7 @@
     const S = L.sections || {};
     [...grid.children].forEach((el, i) => {
       const id = el.dataset.sec || (el.dataset.sec = secId(el) || "b" + i);
+      if (id !== "linkgrid") el.dataset.sz = "s:" + id;   // os links têm tamanho cada um (l:...)
       const s = S[id];
       el.style.order = s ? s.order : (i + 1) * 10;
       el.classList.toggle("sec-hidden", !!(s && s.hidden));
@@ -306,6 +444,7 @@
     editing = true;
     draft = JSON.parse(JSON.stringify(layout || { cards: [], sections: {} }));
     if (!draft.sections || Array.isArray(draft.sections)) draft.sections = {};   // PHP devolve [] quando vazio
+    if (!draft.sizes || Array.isArray(draft.sizes)) draft.sizes = {};
     document.body.classList.add("editing");
     render();
     snapshotCards();
@@ -356,10 +495,16 @@
           <button type="button" data-m="up" data-i="${i}" title="Subir">▲</button><button type="button" data-m="down" data-i="${i}" title="Descer">▼</button><button type="button" data-m="del" data-i="${i}" title="Tirar">✕</button></li>`;
       }).join("") || '<li class="muted">Nenhuma informação.</li>';
     };
+    const lk = c.link;
+    const tagNow = c.tag || "";
     dlg.innerHTML = `<form method="dialog" class="nc-form">
       <h3>Editar quadro</h3>
-      <label>Título <input name="title" maxlength="60" value="${esc(c.title)}"></label>
-      <div class="nc-sub">Informações do quadro <small>(o tamanho do quadro acompanha a quantidade)</small></div>
+      ${lk ? `<div class="nc-2"><label>Nome do link <input name="lname" maxlength="40" value="${esc(c.title)}"></label>
+        <label>Função (etiqueta) <input name="ltag" maxlength="20" list="nc-tags" value="${esc(tagNow)}" placeholder="PRINCIPAL, BACKUP 1..."></label></div>
+        <datalist id="nc-tags"><option value="PRINCIPAL"><option value="BACKUP"><option value="BACKUP 1"><option value="BACKUP 2"><option value="BACKUP 3"><option value="BACKUP 4"><option value="DEDICADO"><option value="REDUNDANTE"></datalist>
+        <small class="nc-note">Nome e função valem no painel todo (quadros, gráficos e relatórios). Para mudar a cor da etiqueta ou das linhas do gráfico, clique nela.</small>`
+      : `<label>Título <input name="title" maxlength="60" value="${esc(c.title)}"></label>`}
+      <div class="nc-sub">Informações do quadro <small>(o tamanho você muda arrastando o canto do quadro)</small></div>
       <ul class="nc-list"></ul>
       <div class="nc-addrow"><select name="pick">${Object.entries(groups).map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([k, m]) => `<option value="${esc(k)}">${esc(m.l)}</option>`).join("")}</optgroup>`).join("")}</select>
         <button type="button" data-m="add" class="btn sec">+ Adicionar</button></div>
@@ -377,13 +522,23 @@
       if (b.dataset.m === "remove") { snapshotCards(); draft.cards = draft.cards.filter((x) => x.id !== id); dlg.close("cancel"); render(); return; }
       draw();
     };
-    dlg.onclose = () => {
+    dlg.onclose = async () => {
       if (dlg.returnValue !== "ok") return;
       snapshotCards();
       const d = cardDraft(id);
-      d.title = dlg.querySelector('[name="title"]').value.trim() || c.title;
+      if (!lk) d.title = dlg.querySelector('[name="title"]').value.trim() || c.title;
       d.metrics = metrics;
       render();
+      if (lk) {
+        const name = dlg.querySelector('[name="lname"]').value.replace(/[,=]/g, " ").trim(), tag = dlg.querySelector('[name="ltag"]').value.replace(/[,=<>]/g, " ").trim();
+        if (name === c.title && tag === tagNow) return;
+        const token = document.querySelector('meta[name="csrf-token"]')?.content;
+        const r = await fetch("api/link-meta", { method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-TOKEN": token },
+          body: JSON.stringify({ device: last.rb_device?.id, main: lk.main, interface: lk.interface, name: name || c.title, tag }) });
+        if (!r.ok) { alert("Não foi possível salvar o nome/função do link (HTTP " + r.status + ")."); return; }
+        window.NocRefresh?.();
+      }
     };
     dlg.showModal();
   }
@@ -408,7 +563,7 @@
     });
     // arrastar e soltar os quadros
     let dragId = null;
-    box.addEventListener("dragstart", (e) => { const el = e.target.closest("[data-card]"); if (!editing || !el) return; dragId = el.dataset.card; el.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
+    box.addEventListener("dragstart", (e) => { const el = e.target.closest("[data-card]"); if (document.body.classList.contains("resizing") || e.target.closest?.(".nc-rs")) { e.preventDefault(); return; } if (!editing || !el) return; dragId = el.dataset.card; el.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
     box.addEventListener("dragend", (e) => { e.target.closest("[data-card]")?.classList.remove("dragging"); box.querySelectorAll(".dropbefore").forEach((x) => x.classList.remove("dropbefore")); });
     box.addEventListener("dragover", (e) => {
       if (!editing || !dragId) return;
@@ -429,7 +584,7 @@
       if (!b || !editing) return;
       const list = secOrderList();
       draft.sections ||= {};
-      list.forEach((el, i) => { draft.sections[el.dataset.sec] = { order: (i + 1) * 10, hidden: !!draft.sections[el.dataset.sec]?.hidden }; });
+      list.forEach((el, i) => { draft.sections[el.dataset.sec] = { ...(draft.sections[el.dataset.sec] || {}), order: (i + 1) * 10, hidden: !!draft.sections[el.dataset.sec]?.hidden }; });
       const el = b.closest("[data-sec]"), id = el.dataset.sec, i = list.indexOf(el);
       if (b.dataset.s === "hide") draft.sections[id].hidden = !draft.sections[id].hidden;
       const swap = (j) => { if (j < 0 || j >= list.length) return; const o2 = draft.sections[list[j].dataset.sec].order; draft.sections[list[j].dataset.sec].order = draft.sections[id].order; draft.sections[id].order = o2; };
@@ -448,6 +603,8 @@
     update(o) {
       last = o;
       if (!editing) layout = o.layout || null;
+      Colors.can = !!o.can_edit;
+      Colors.set(o.colors);
       $("nc-edit").hidden = !o.can_edit;
       render();
     },

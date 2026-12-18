@@ -536,3 +536,38 @@ body.editing main > section.grid > [data-sec] { position: relative; outline: 1px
 .zoomctl button:hover { background: rgba(59,112,162,.2); }
 @media (max-width: 760px) { .zoomctl { display: none; } }
 .nc-tag { margin: -4px 0 6px; line-height: 1; }
+
+/* informações do quadro: quantas colunas couberem na largura (a largura o usuário escolhe arrastando o canto) */
+.nc-vals, .ncard.sp-2 .nc-vals, .ncard.sp-3 .nc-vals { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+
+/* links lado a lado em 12 colunas: cada um ocupa 6 por padrão e o usuário pode mudar */
+@media (min-width: 1251px) {
+  .linkgrid.multi { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .linkgrid.multi > * { grid-column: span 6; }
+  .linkgrid.multi > .wide { grid-column: 1 / -1; }
+}
+
+/* canto para redimensionar (só no Editar layout) */
+body.editing [data-sz] { position: relative; }
+.nc-rs { position: absolute; right: 2px; bottom: 2px; width: 18px; height: 18px; z-index: 6; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 0 45%, #3b70a2 45% 55%, transparent 55% 65%, #3b70a2 65% 75%, transparent 75%); border-radius: 0 0 8px 0; }
+.nc-rs:hover { background-color: rgba(59,112,162,.25); }
+body.resizing, body.resizing * { cursor: nwse-resize !important; user-select: none !important; }
+body.editing [data-sz].sized { outline-color: #f59e0b; }
+
+/* cores: etiqueta e legenda clicáveis, paleta igual ao Grafana */
+.ltag[data-tagkey] { cursor: pointer; }
+.lgt td i.pick { cursor: pointer; outline: 1px solid transparent; outline-offset: 2px; }
+.lgt td i.pick:hover { outline-color: #8fbcec; }
+.ncpick { position: fixed; z-index: 200; background: #141a23; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; box-shadow: 0 12px 34px rgba(0,0,0,.55); width: 268px; font-size: 12px; color: var(--muted); }
+.ncp-h { font-weight: 700; color: var(--text); margin-bottom: 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.ncp-row { display: grid; grid-template-columns: 70px repeat(5, 1fr); align-items: center; gap: 6px; margin: 4px 0; }
+.ncp-row button { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; padding: 0; cursor: pointer; justify-self: center; }
+.ncp-row button.big { width: 24px; height: 24px; }
+.ncp-row button.on { border-color: #fff; }
+.ncp-f { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ncp-f label { display: flex; align-items: center; gap: 6px; } .ncp-f input[type=color] { width: 30px; height: 22px; border: 0; background: none; padding: 0; cursor: pointer; }
+.ncp-def { background: transparent; border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 3px 9px; font: inherit; cursor: pointer; }
+.nc-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.nc-note { display: block; color: var(--muted); font-size: 11.5px; margin: 6px 0 2px; }
+@media (max-width: 760px) { .nc-vals, .ncard.sp-2 .nc-vals, .ncard.sp-3 .nc-vals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

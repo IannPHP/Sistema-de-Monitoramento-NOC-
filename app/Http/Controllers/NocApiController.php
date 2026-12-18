@@ -83,6 +83,7 @@ class NocApiController extends Controller
             'others' => $others->map(fn (Device $d) => $this->other($d, $now, $poll))->all(),
             // layout do painel (Editar layout): ordem, informações de cada quadro e blocos escondidos
             'layout' => Store::getState('ui.layout')[1],
+            'colors' => (object) (Store::getState('ui.colors')[1] ?: []),
             'can_edit' => (bool) $r->user()?->canManageDevices(),
         ];
 
@@ -286,7 +287,82 @@ class NocApiController extends Controller
                 $sections[$id] = ['order' => (int) ($sv['order'] ?? 0), 'hidden' => ! empty($sv['hidden'])];
             }
         }
-        Store::setState('ui.layout', ['v' => 1, 'cards' => $cards, 'sections' => (object) $sections]);
+        // tamanho de cada quadro/bloco (arrastado no canto): w = colunas, h = altura em px (do gráfico, quando tem gráfico)
+        $sizes = [];
+        foreach (array_slice((array) ($raw['sizes'] ?? []), 0, 200, true) as $key => $sz) {
+            if (preg_match('/^[a-z]:[A-Za-z0-9_\-:]{1,80}$/', (string) $key) && is_array($sz)) {
+                $w = isset($sz['w']) ? max(1, min(12, (int) $sz['w'])) : null;
+                $h = isset($sz['h']) ? max(60, min(1200, (int) $sz['h'])) : null;
+                if ($w || $h) {
+                    $sizes[$key] = array_filter(['w' => $w, 'h' => $h]);
+                }
+            }
+        }
+        Store::setState('ui.layout', ['v' => 1, 'cards' => $cards, 'sections' => (object) $sections, 'sizes' => (object) $sizes]);
+
+        return ['ok' => true];
+    }
+
+    // cor escolhida no painel (série de um gráfico ou etiqueta de link), igual ao Grafana: vale para todos
+    public function saveColor(Request $r)
+    {
+        abort_unless($r->user()?->canManageDevices(), 403);
+        $v = $r->validate([
+            'key' => ['required', 'string', 'regex:/^[a-z0-9][a-z0-9:_\-\.]{0,90}$/i'],
+            'color' => ['nullable', 'string', 'regex:/^#[0-9a-f]{6}$/i'],
+        ]);
+        $map = Store::getState('ui.colors')[1] ?: [];
+        if (empty($v['color'])) {
+            unset($map[$v['key']]);
+        } elseif (count($map) < 300 || isset($map[$v['key']])) {
+            $map[$v['key']] = strtolower($v['color']);
+        }
+        Store::setState('ui.colors', $map);
+
+        return ['ok' => true, 'colors' => (object) $map];
+    }
+
+    // nome e etiqueta (PRINCIPAL, BACKUP...) de um link, editados direto no painel: grava no cadastro da RB
+    public function saveLinkMeta(Request $r)
+    {
+        abort_unless($r->user()?->canManageDevices(), 403);
+        $v = $r->validate([
+            'device' => ['required', 'integer'],
+            'interface' => ['nullable', 'string', 'max:80'],
+            'main' => ['boolean'],
+            'name' => ['nullable', 'string', 'regex:/^[^,=\x00-\x1f\x7f]{1,40}$/u'],
+            'tag' => ['nullable', 'string', 'regex:/^[^,=<>\x00-\x1f\x7f]{0,20}$/u'],
+        ]);
+        $d = Device::where('type', 'mikrotik')->findOrFail($v['device']);
+        $opts = $d->options ?: [];
+        $name = trim((string) ($v['name'] ?? ''));
+        $tag = trim((string) ($v['tag'] ?? ''));
+        if (! empty($v['main'])) {
+            $opts['wan_name'] = $name ?: null;
+            $opts['wan_tag'] = $tag ?: null;
+        } else {
+            $iface = (string) ($v['interface'] ?? '');
+            $list = Device::labeled((string) ($opts['extra_links'] ?? ''));
+            $found = false;
+            foreach ($list as &$x) {
+                if ($x[1] === $iface) {
+                    $x[0] = $name ?: $iface;
+                    $found = true;
+                }
+            }
+            unset($x);
+            abort_unless($found, 422, 'Link não encontrado no cadastro da RB.');
+            $opts['extra_links'] = implode(', ', array_map(fn ($x) => "{$x[0]}={$x[1]}", $list));
+            $tags = (array) ($opts['link_tags'] ?? []);
+            if ($tag === '') {
+                unset($tags[$iface]);
+            } else {
+                $tags[$iface] = $tag;
+            }
+            $opts['link_tags'] = $tags ?: null;
+        }
+        $d->options = $opts;
+        $d->save();
 
         return ['ok' => true];
     }

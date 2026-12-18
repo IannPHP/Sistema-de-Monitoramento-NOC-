@@ -28,6 +28,7 @@ window.NOC_ICONS = {
   firewall: ["Firewall", '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M3 14h18M9 4v5M15 9v5M9 14v6"/>'],
   ap: ["Access point", '<ellipse cx="12" cy="15" rx="8" ry="3"/><path d="M4 15v1c0 1.7 3.6 3 8 3s8-1.3 8-3v-1M8 8a6 6 0 0 1 8 0M10 10.5a2.8 2.8 0 0 1 4 0"/>'],
   nobreak: ["Nobreak / bateria", '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10v4M11 9l-2 3h4l-2 3"/>'],
+  rack: ["Rack / POP (datacenter)", '<rect x="5" y="2" width="14" height="20" rx="1.5"/><path d="M5 8.5h14M5 15.5h14"/><path d="M8 5.2h.01M8 12h.01M8 18.8h.01M11 5.2h5M11 12h5M11 18.8h5"/>'],
   predio: ["Prédio / POP", '<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h.01M12 7h.01M15 7h.01M9 11h.01M12 11h.01M15 11h.01M9 15h.01M15 15h.01M11 21v-4h2v4"/>'],
   satelite: ["Satélite", '<path d="M13 7l4 4-6 6-4-4z"/><path d="M14 6l2-2 4 4-2 2M8 16l-2 2-4-4 2-2M15 15a5 5 0 0 1-2 3M18 15a8 8 0 0 1-3 5"/>'],
   provedor: ["Operadora / provedor", '<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>'],

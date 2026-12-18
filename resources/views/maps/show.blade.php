@@ -65,7 +65,6 @@
       <div class="mp-empty" id="mpEmpty" hidden>Mapa vazio. @if ($canEdit)Clique em <b>✎ Editar mapa</b> e depois em <b>+ Host</b>.@endif</div>
     </div>
     <aside class="mp-side" id="mpSide" hidden></aside>
-    <div class="mp-side mp-pop" id="mpPop" hidden></div>
   </div>
 </main>
 

@@ -67,6 +67,11 @@
     return null;
   }
 
+  // POP fica vermelho quando qualquer host de dentro cai
+  function popRed(m, st) {
+    m.nodes.forEach((n) => { if (st[n.id] !== "cut" && (n.kids || []).some((k) => kidState(k).st === "down")) st[n.id] = "down"; });
+  }
+
   // up | down | cut (sem caminho até a RB por causa de um host que caiu) | unk
   function statuses(m) {
     const st = {};
@@ -80,7 +85,7 @@
       st[n.id] = s === true ? "up" : s === false ? "down" : "unk";
     });
     const root = m.nodes.find((n) => n.ref === "rb");
-    if (!root) return st;
+    if (!root) { popRed(m, st); return st; }
     const adj = {};
     m.links.forEach((l) => { (adj[l.a] = adj[l.a] || []).push(l.b); (adj[l.b] = adj[l.b] || []).push(l.a); });
     const walk = (passDown) => {
@@ -99,6 +104,7 @@
     }
     const all = walk(true), ok = walk(false);
     all.forEach((id) => { if (!ok.has(id) && st[id] !== "down") st[id] = "cut"; });
+    popRed(m, st);
     return st;
   }
 
@@ -108,6 +114,8 @@
     const [kind, ...rest] = r.split(":");
     const val = rest.join(":");
     const by = (list, key) => (list || []).find((x) => String(x[key]) === String(val));
+    const kd = (n.kids || []).filter((k) => kidState(k).st === "down");
+    if (s === "down" && kd.length) return `Host do POP sem resposta: ${kd.map((k) => k.label).join(", ")}.`;
     if (s === "cut") {
       const root = cur().nodes.find((x) => x.ref === "rb");
       return root && own(root) === false ? "A RB não responde: tudo que depende dela fica vermelho." : "Sem caminho até a RB: um host no caminho caiu.";
@@ -193,7 +201,8 @@
   const linkCls = (l) => (red(l.a) || red(l.b) ? "down" : st[l.a] === "up" || st[l.b] === "up" ? "up" : "unk");
 
   /* ---------- hosts dentro de um POP ---------- */
-  const POP_ICONS = ["predio", "torre"];
+  const POP_ICONS = ["rack", "predio", "torre"];
+  const openPops = new Set(); // POPs abertos (hosts de dentro à mostra em volta deles)
   const isPop = (n) => POP_ICONS.includes(n.icon) || (n.kids || []).length > 0;
   // situação de um host do POP pelo IP: equipamento que a RB pinga, ping da RB ou host monitorado
   function kidState(k) {
@@ -426,11 +435,11 @@
         + "</g>";
     });
     svg.innerHTML = `<defs><radialGradient id="mpGlow"><stop offset="0" stop-color="${rootColor}" stop-opacity=".45"/><stop offset="1" stop-color="${rootColor}" stop-opacity="0"/></radialGradient></defs>`
-      + `<g id="gL"></g><g id="gN">${N}</g><g id="gB"></g><g id="gH"></g>`;
+      + `<g id="gKL"></g><g id="gL"></g><g id="gK"></g><g id="gN">${N}</g><g id="gB"></g><g id="gH"></g>`;
     drawLinks();
     $("mpEmpty").hidden = m.nodes.length > 0;
     renderKey();
-    renderPop();
+    drawKids();
     if (keepSide) return;
     if (sel) renderSide(); else side.hidden = true;
   }
@@ -520,7 +529,7 @@
         <label class="ck"><input type="checkbox" data-kf="mon"${k.mon ? " checked" : ""}> Monitorar e alarmar <small class="st ${ks.st}">${esc(kidText(k, ks))}</small></label>
       </div>`; }).join("")}
       ${kids.length < 40 ? `<button type="button" class="btn sec sm" data-kid-add>+ Host no POP</button>` : ""}
-      <p class="mp-muted">"Monitorar" coloca o IP nos equipamentos da RB: ela pinga a cada coleta, aparece no painel e o alarme sai em Alarmes quando ele cai. Vale ao salvar o mapa.</p>
+      <p class="mp-muted">Todo host novo já vem monitorado: o IP entra nos equipamentos da RB, ela pinga a cada coleta e o alarme sai em Alarmes quando ele cai. Se qualquer host cair, o POP fica vermelho. Vale ao salvar o mapa.</p>
     </fieldset>`;
   }
 
@@ -540,30 +549,43 @@
       <p class="mp-muted">Saturação usa a capacidade da linha (campo na ligação, a velocidade SPEED ou a do link). Perda e latência vêm do ping que a RB ou o host já fazem. <a href="#" data-lg-reset>Voltar para a legenda padrão</a></p>`;
   }
 
-  // submenu do POP (fora da edição): lista dos hosts de dentro com a situação de cada um
-  let popOpen = null;
-  function renderPop() {
-    const el = $("mpPop");
-    if (!el) return;
-    const n = popOpen && nodeById(popOpen);
-    if (!n || editing) { el.hidden = true; popOpen = null; return; }
-    const kids = n.kids || [];
-    const s = st[n.id];
-    el.hidden = false;
-    el.innerHTML = `<div class="mp-sh" data-drag><span class="mp-ico ${s}">${window.nocIcon(n.icon, "eqico")}</span><b>${esc(n.label || "POP")}</b><button type="button" class="x" data-pop-close>×</button></div>
-      <div class="mp-st ${s}">${{ up: "No ar", down: "Caiu", cut: "Sem caminho (caiu antes)", unk: "Sem monitoramento" }[s]}</div>
-      ${kids.length ? `<ul class="mp-poplist">${kids.map((k) => { const ks = kidState(k); return `<li class="${ks.st}"><span class="kico">${window.nocIcon(k.icon, "eqico")}</span><span class="t"><b>${esc(k.label)}</b><small>${esc(k.ip || "sem IP")}</small></span><span class="v">${esc(kidText(k, ks))}</span></li>`; }).join("")}</ul>`
-        : `<p class="mp-muted">Nenhum host dentro deste POP ainda.${CFG.canEdit ? " Em ✎ Editar mapa, clique no POP e use “+ Host no POP”." : ""}</p>`}`;
-    if (!el.dataset.moved) {
-      // abre ao lado do POP
-      const box = stage.getBoundingClientRect(), m = svg.getScreenCTM();
-      const x = n.x * m.a + m.e - box.left, y = n.y * m.d + m.f - box.top;
-      const w = el.offsetWidth, h = el.offsetHeight;
-      el.style.left = Math.max(8, Math.min(box.width - w - 8, x + 48)) + "px";
-      el.style.top = Math.max(8, Math.min(box.height - h - 8, y - 40)) + "px";
-    }
+  /* ---------- POP aberto: hosts de dentro em volta dele, ligados por linhas ---------- */
+  const KS = 46; // lado do quadrado dos hosts do POP
+  // em leque, do lado oposto de quem liga o POP à RB (assim não ficam em cima da linha que chega nele)
+  function kidPos(n, i, total) {
+    const m = cur();
+    let dir = Math.PI / 2;
+    const ups = m.links.map((l) => (l.a === n.id ? l.b : l.b === n.id ? l.a : null)).filter(Boolean).map(nodeById).filter(Boolean)
+      .sort((a, b) => (depth[a.id] ?? 99) - (depth[b.id] ?? 99));
+    if (ups.length) dir = Math.atan2(n.y - ups[0].y, n.x - ups[0].x);
+    const step = Math.min(Math.PI / 3.5, (Math.PI * 1.7) / Math.max(1, total - 1));
+    const r = 175 + Math.max(0, total - 5) * 16;
+    const a = dir + (i - (total - 1) / 2) * step;
+    return [Math.round(n.x + r * Math.cos(a)), Math.round(n.y + r * Math.sin(a))];
   }
-  $("mpPop")?.addEventListener("click", (ev) => { if (ev.target.closest("[data-pop-close]")) { popOpen = null; renderPop(); } });
+  const popShown = (n) => (n.kids || []).length && (openPops.has(n.id) || (editing && sel && sel.kind === "node" && sel.id === n.id));
+  function drawKids() {
+    let L = "", N = "";
+    cur().nodes.forEach((n) => {
+      if (!popShown(n)) return;
+      const kids = n.kids;
+      kids.forEach((k, i) => {
+        const [x, y] = kidPos(n, i, kids.length), ks = kidState(k);
+        const pk = pick("hosts", ks.st, { loss: ks.loss, rtt: ks.rtt }, null);
+        const on = sel && sel.kind === "kid" && sel.pop === n.id && sel.i === i ? " sel" : "";
+        L += `<g class="mp-link kid ${ks.st === "down" ? "down" : ks.st === "up" ? "up" : "unk"}" style="--c:${pk.color}"><path class="ln" d="M${n.x} ${n.y} L${x} ${y}"/></g>`;
+        N += `<g class="mp-node kid ${ks.st}${on}" data-kid="${esc(n.id)}" data-ki="${i}" transform="translate(${x} ${y})" style="--c:${pk.color}">`
+          + `<title>${esc(`${k.label}${k.ip ? "\n" + k.ip : ""}\n${kidText(k, ks)}`)}</title>`
+          + `<rect class="halo" x="${-KS / 2 - 6}" y="${-KS / 2 - 6}" width="${KS + 12}" height="${KS + 12}" rx="12"/>`
+          + `<rect class="disc" x="${-KS / 2}" y="${-KS / 2}" width="${KS}" height="${KS}" rx="9"/>`
+          + `<g class="ico">${iconSvg(k.icon, 22)}</g>`
+          + `<text class="nl" y="${KS / 2 + 17}" text-anchor="middle">${esc(k.label || "")}</text>`
+          + (k.ip ? `<text class="ns" y="${KS / 2 + 31}" text-anchor="middle">${esc(k.ip)}</text>` : "")
+          + "</g>";
+      });
+    });
+    $("gKL").innerHTML = L; $("gK").innerHTML = N;
+  }
 
   // painel lateral e submenu flutuantes: arrastar pelo título para qualquer lugar do mapa (no computador)
   function floating(el, key) {
@@ -592,17 +614,29 @@
       // duplo clique no título volta para o canto
       if (!ev.target.closest(".mp-sh") || ev.target.closest("button")) return;
       delete el.dataset.moved; el.style.left = el.style.top = el.style.right = ""; if (key) localStorage.removeItem(key);
-      if (el.id === "mpPop") renderPop();
     });
   }
   floating(side, "nocMapSide");
-  floating($("mpPop"), null);
 
   function renderSide() {
     const m = cur();
     const st = statuses(m);
     side.classList.toggle("wide", sel.kind === "legend" || (editing && sel.kind === "node" && !!nodeById(sel.id) && isPop(nodeById(sel.id))));
     if (sel.kind === "legend") { if (editing) legendSide(); else { sel = null; side.hidden = true; } return; }
+    if (sel.kind === "kid") {
+      const pn = nodeById(sel.pop), k = pn && (pn.kids || [])[sel.i];
+      if (!k) { sel = null; side.hidden = true; return; }
+      const ks = kidState(k);
+      side.hidden = false;
+      side.innerHTML = `<div class="mp-sh" title="Arraste para mover"><span class="mp-ico ${ks.st}">${window.nocIcon(k.icon, "eqico")}</span><b>${esc(k.label)}</b><button type="button" class="x" data-close>×</button></div>
+        <div class="mp-st ${ks.st}">${{ up: "No ar", down: "Caiu", unk: "Sem monitoramento" }[ks.st]}</div>
+        <div class="mp-kv"><span>POP</span><b>${esc(pn.label || "POP")}</b></div>
+        ${k.ip ? `<div class="mp-kv"><span>IP</span><b>${esc(k.ip)}</b></div>` : ""}
+        ${ks.rtt != null ? `<div class="mp-kv"><span>Latência</span><b>${Math.round(ks.rtt)} ms</b></div>` : ""}
+        ${ks.loss != null ? `<div class="mp-kv"><span>Perda</span><b>${ks.loss}%</b></div>` : ""}
+        <p class="mp-muted">${k.mon ? "Monitorado pela RB: alarma em Alarmes quando cai." : "Sem monitoramento. Marque “Monitorar e alarmar” em ✎ Editar mapa."}</p>`;
+      return;
+    }
     if (sel.kind === "link") {
       const l = m.links.find((x) => x.id === sel.id);
       if (!l) { sel = null; side.hidden = true; return; }
@@ -747,7 +781,7 @@
       const n = nodeById(sel.id);
       n.kids = n.kids || [];
       if (ev.target.closest("[data-kid-add]")) {
-        n.kids.push({ id: "k" + Date.now().toString(36) + (seq++), label: "", icon: "switch", ip: "", mon: true });
+        n.kids.push({ id: "k" + Date.now().toString(36) + (seq++), label: "Host " + (n.kids.length + 1), icon: "switch", ip: "", mon: true });
         dirty = true; render(); const all = side.querySelectorAll(".mp-kid [data-kf=label]"); all[all.length - 1]?.focus();
       } else {
         n.kids.splice(Number(ev.target.closest("[data-k]").dataset.k), 1);
@@ -829,6 +863,15 @@
       svg.setPointerCapture(ev.pointerId);
       return;
     }
+    const kd = ev.target.closest("[data-kid]");
+    if (kd) {
+      // host de dentro do POP: mostra os detalhes (na edição abre o POP para editar)
+      const pop = kd.dataset.kid, i = Number(kd.dataset.ki);
+      sel = editing ? { kind: "node", id: pop } : { kind: "kid", pop, i };
+      render();
+      if (editing) side.querySelectorAll(".mp-kid [data-kf=label]")[i]?.focus();
+      return;
+    }
     const bx = ev.target.closest("[data-box]");
     if (editing && bx) {
       const l = draft.links.find((x) => x.id === bx.dataset.link);
@@ -887,15 +930,16 @@
     const d = drag; drag = null;
     if (d.kind === "node" && !d.moved) {
       const n = nodeById(d.id);
+      if (n && isPop(n)) { if (openPops.has(n.id)) openPops.delete(n.id); else openPops.add(n.id); }
       if (!editing && n && isPop(n)) {
-        sel = null; popOpen = popOpen === n.id ? null : n.id;
-        if ($("mpPop")) delete $("mpPop").dataset.moved;
+        sel = openPops.has(n.id) ? { kind: "node", id: d.id } : null;
+        if (!(n.kids || []).length) sel = { kind: "node", id: d.id };
         render(); return;
       }
       sel = { kind: "node", id: d.id }; render();
     }
     else if (d.kind === "node" || d.kind === "bend" || d.kind === "box") render();
-    else if (d.kind === "pan" && !d.moved && (sel || popOpen)) { sel = null; popOpen = null; render(); }
+    else if (d.kind === "pan" && !d.moved && sel) { sel = null; render(); }
   };
   svg.addEventListener("pointerup", endDrag);
   svg.addEventListener("dblclick", (ev) => {

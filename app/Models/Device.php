@@ -196,7 +196,7 @@ class Device extends Model
 
     public const ICONS = ['roteador', 'wifi', 'switch', 'camera', 'dvr', 'tv', 'computador', 'notebook', 'celular', 'servidor',
         'impressora', 'videogame', 'som', 'lampada', 'casa', 'nuvem', 'telefone', 'porta',
-        'starlink', 'radio', 'torre', 'olt', 'onu', 'cto', 'firewall', 'ap', 'nobreak', 'predio', 'satelite', 'provedor'];
+        'starlink', 'radio', 'torre', 'olt', 'onu', 'cto', 'firewall', 'ap', 'nobreak', 'rack', 'predio', 'satelite', 'provedor'];
 
     /** Destinos sugeridos para o ping da RB (sites que os clientes mais usam). */
     public const PING_SUGESTAO = 'Google=google.com, YouTube=youtube.com, Cloudflare=1.1.1.1, Instagram=instagram.com, WhatsApp=web.whatsapp.com, Netflix=netflix.com';

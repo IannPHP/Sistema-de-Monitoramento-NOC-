@@ -22,7 +22,7 @@ class MapBuilder
             'olt' => 'olt', 'onu|ont\b|huawei|zte' => 'onu', 'cto|caixa' => 'cto', 'switch|\bsw\b' => 'switch',
             'deco|wi-?fi|mesh' => 'wifi', '\bap\b|access ?point|unifi' => 'ap', 'r[aá]dio|ptp|enlace|airfiber|litebeam|powerbeam' => 'radio',
             'torre' => 'torre', 'servidor|server' => 'servidor', 'firewall|pfsense|fortigate' => 'firewall',
-            'nobreak|ups|bateria' => 'nobreak', 'pop|pr[eé]dio' => 'predio', 'tv' => 'tv', 'impressora' => 'impressora',
+            'nobreak|ups|bateria' => 'nobreak', 'rack|datacenter|pop' => 'rack', 'pr[eé]dio' => 'predio', 'tv' => 'tv', 'impressora' => 'impressora',
             'pc|computador|desktop' => 'computador', 'notebook|laptop' => 'notebook', 'celular|phone' => 'celular',
             'tp-?link|rb\d|mikrotik|roteador|gateway|router' => 'roteador', 'link|internet|operadora|interline|claro|tim|vivo|oi\b' => 'provedor',
         ];

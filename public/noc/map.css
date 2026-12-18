@@ -208,14 +208,11 @@
 .kico .eqico { width: 20px; height: 20px; display: block; color: #9cc3ea; }
 .kico.up .eqico { color: #7be08a; } .kico.down .eqico { color: #ff8b8c; }
 
-/* submenu do POP (fora da edição) */
-.mp-pop { width: 300px; right: auto; z-index: 11; }
-.mp-poplist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.mp-poplist li { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 7px; background: rgba(255,255,255,.03); border-left: 3px solid #5b6575; }
-.mp-poplist li.up { border-left-color: #3ddc84; } .mp-poplist li.down { border-left-color: #ff4d4f; background: rgba(255,77,79,.08); }
-.mp-poplist li.up .kico .eqico { color: #7be08a; } .mp-poplist li.down .kico .eqico { color: #ff8b8c; }
-.mp-poplist .t { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-.mp-poplist .t b { font-size: 13px; } .mp-poplist .t small { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.mp-poplist .v { font-size: 11.5px; color: #b9c3d1; text-align: right; }
-.mp-poplist li.down .v { color: #ff8b8c; } .mp-poplist li.up .v { color: #7be08a; }
-@media (max-width: 760px) { .mp-pop { left: 10px !important; right: 10px; top: auto !important; bottom: 10px; width: auto; } }
+/* hosts do POP em volta dele */
+.mp-node.kid .disc { stroke-width: 2; }
+.mp-node.kid .nl { font-size: 13px; }
+.mp-node.kid .ns { font-size: 11.5px; }
+.mp-node.kid.unk .disc { stroke-dasharray: 4 3; }
+.mp-node.kid.down .halo { stroke: var(--c); stroke-width: 2; animation: mp-blink 1.2s ease-in-out infinite; }
+.mp-link.kid .ln { stroke-width: 1.6; }
+.mp-link.kid.unk .ln { stroke-dasharray: 5 5; }

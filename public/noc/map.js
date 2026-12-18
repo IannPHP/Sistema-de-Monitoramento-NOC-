@@ -942,11 +942,11 @@
         if (openPops.has(n.id) && !editing) {
           // fechando: os hosts voltam para dentro do POP e depois somem
           popAnim = { id: n.id, dir: "out" }; sel = null; render();
-          setTimeout(() => { openPops.delete(n.id); popAnim = null; render(); }, 380 + n.kids.length * 45);
+          setTimeout(() => { openPops.delete(n.id); popAnim = null; render(); }, 470 + n.kids.length * 45);
           return;
         }
         if (openPops.has(n.id)) openPops.delete(n.id); else openPops.add(n.id);
-        if (!wasShown) { popAnim = { id: n.id, dir: "in" }; setTimeout(() => { if (popAnim && popAnim.id === n.id && popAnim.dir === "in") popAnim = null; }, 700 + n.kids.length * 45); }
+        if (!wasShown) { popAnim = { id: n.id, dir: "in" }; setTimeout(() => { if (popAnim && popAnim.id === n.id && popAnim.dir === "in") popAnim = null; }, 850 + n.kids.length * 45); }
       }
       if (!editing && n && isPop(n)) {
         sel = { kind: "node", id: d.id };

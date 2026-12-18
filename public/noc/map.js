@@ -203,6 +203,7 @@
   /* ---------- hosts dentro de um POP ---------- */
   const POP_ICONS = ["rack", "predio", "torre"];
   const openPops = new Set(); // POPs abertos (hosts de dentro à mostra em volta deles)
+  let popAnim = null;         // {id, dir: "in" | "out"}: POP abrindo (hosts saindo dele) ou fechando (voltando)
   const isPop = (n) => POP_ICONS.includes(n.icon) || (n.kids || []).length > 0;
   // situação de um host do POP pelo IP: equipamento que a RB pinga, ping da RB ou host monitorado
   function kidState(k) {
@@ -423,7 +424,8 @@
       const mt = refMetrics(n.ref, n.ip, n.port), pk = pick("hosts", s === "cut" ? "down" : s, mt, n.color);
       nodePick[n.id] = { ...pk, mt };
       if (root) rootColor = pk.color;
-      N += `<g class="mp-node ${s}${on}${root ? " root" : ""}" data-node="${esc(n.id)}" transform="translate(${n.x} ${n.y})" style="--c:${pk.color}">`
+      const opening = popAnim && popAnim.id === n.id && popAnim.dir === "in" ? " opening" : "";
+      N += `<g class="mp-node ${s}${on}${root ? " root" : ""}${opening}" data-node="${esc(n.id)}" transform="translate(${n.x} ${n.y})" style="--c:${pk.color}">`
         + `<title>${esc(tip + (pk.entry ? "\nCor: " + pk.entry.name : ""))}</title>`
         + (root ? `<circle class="glow" r="${sz * 1.5}"/>` : "")
         + `<rect class="halo" x="${-sz / 2 - 7}" y="${-sz / 2 - 7}" width="${sz + 14}" height="${sz + 14}" rx="14"/>`
@@ -569,19 +571,24 @@
     cur().nodes.forEach((n) => {
       if (!popShown(n)) return;
       const kids = n.kids;
+      const an = popAnim && popAnim.id === n.id ? popAnim.dir : "";
+      if (an === "in") L += `<circle class="pop-ring" cx="${n.x}" cy="${n.y}" r="36"/>`;
       kids.forEach((k, i) => {
         const [x, y] = kidPos(n, i, kids.length), ks = kidState(k);
         const pk = pick("hosts", ks.st, { loss: ks.loss, rtt: ks.rtt }, null);
         const on = sel && sel.kind === "kid" && sel.pop === n.id && sel.i === i ? " sel" : "";
-        L += `<g class="mp-link kid ${ks.st === "down" ? "down" : ks.st === "up" ? "up" : "unk"}" style="--c:${pk.color}"><path class="ln" d="M${n.x} ${n.y} L${x} ${y}"/></g>`;
+        // animação: o host sai de dentro do POP e vai para o lugar dele (fechando, volta para dentro)
+        const delay = an ? `animation-delay:${(an === "in" ? i : kids.length - 1 - i) * 45}ms;` : "";
+        L += `<g class="mp-link kid ${ks.st === "down" ? "down" : ks.st === "up" ? "up" : "unk"}" style="--c:${pk.color}"><path class="ln${an ? " k" + an : ""}"${an ? ` pathLength="1" style="${delay}"` : ""} d="M${n.x} ${n.y} L${x} ${y}"/></g>`;
         N += `<g class="mp-node kid ${ks.st}${on}" data-kid="${esc(n.id)}" data-ki="${i}" transform="translate(${x} ${y})" style="--c:${pk.color}">`
+          + (an ? `<g class="kin ${an}" style="--fx:${n.x - x}px;--fy:${n.y - y}px;${delay}">` : "")
           + `<title>${esc(`${k.label}${k.ip ? "\n" + k.ip : ""}\n${kidText(k, ks)}`)}</title>`
           + `<rect class="halo" x="${-KS / 2 - 6}" y="${-KS / 2 - 6}" width="${KS + 12}" height="${KS + 12}" rx="12"/>`
           + `<rect class="disc" x="${-KS / 2}" y="${-KS / 2}" width="${KS}" height="${KS}" rx="9"/>`
           + `<g class="ico">${iconSvg(k.icon, 22)}</g>`
           + `<text class="nl" y="${KS / 2 + 17}" text-anchor="middle">${esc(k.label || "")}</text>`
           + (k.ip ? `<text class="ns" y="${KS / 2 + 31}" text-anchor="middle">${esc(k.ip)}</text>` : "")
-          + "</g>";
+          + (an ? "</g>" : "") + "</g>";
       });
     });
     $("gKL").innerHTML = L; $("gK").innerHTML = N;
@@ -930,10 +937,19 @@
     const d = drag; drag = null;
     if (d.kind === "node" && !d.moved) {
       const n = nodeById(d.id);
-      if (n && isPop(n)) { if (openPops.has(n.id)) openPops.delete(n.id); else openPops.add(n.id); }
+      if (n && isPop(n) && (n.kids || []).length && !(popAnim && popAnim.id === n.id)) {
+        const wasShown = !!popShown(n);
+        if (openPops.has(n.id) && !editing) {
+          // fechando: os hosts voltam para dentro do POP e depois somem
+          popAnim = { id: n.id, dir: "out" }; sel = null; render();
+          setTimeout(() => { openPops.delete(n.id); popAnim = null; render(); }, 380 + n.kids.length * 45);
+          return;
+        }
+        if (openPops.has(n.id)) openPops.delete(n.id); else openPops.add(n.id);
+        if (!wasShown) { popAnim = { id: n.id, dir: "in" }; setTimeout(() => { if (popAnim && popAnim.id === n.id && popAnim.dir === "in") popAnim = null; }, 700 + n.kids.length * 45); }
+      }
       if (!editing && n && isPop(n)) {
-        sel = openPops.has(n.id) ? { kind: "node", id: d.id } : null;
-        if (!(n.kids || []).length) sel = { kind: "node", id: d.id };
+        sel = { kind: "node", id: d.id };
         render(); return;
       }
       sel = { kind: "node", id: d.id }; render();

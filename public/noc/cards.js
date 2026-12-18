@@ -37,12 +37,12 @@
     const M = new Map();
     const add = (id, g, l, k, h, c) => M.set(id, { g, l, k, h, c });
     const w = o.wan || {};
-    const links = [{ key: "main", label: w.label || w.interface || "Link principal", interface: w.interface, running: w.up, rx_bps: w.rx_bps, tx_bps: w.tx_bps,
+    const links = [{ key: "main", label: w.label || "Link principal", interface: w.interface, tag: w.tag, running: w.up, rx_bps: w.rx_bps, tx_bps: w.tx_bps,
       today_rx_bytes: w.today_rx_bytes, today_tx_bytes: w.today_tx_bytes, peak: w.peak_today_bps, ping: w.ping, pppoe: w.pppoe, capacity: w.capacity_bps, rate: w.link_rate, icon: w.icon }]
       .concat((o.links || []).map((l) => ({ ...l })));
     links.forEach((l) => {
       const g = "Link · " + l.label, k = "link." + l.key, off = l.running === false;
-      add(k + ".info", g, "Interface e contrato", "line", esc([l.interface, l.capacity && `${bps(l.capacity).replace(/<\/?small>/g, " ").trim()} contratado`, l.rate && `negociado ${l.rate}`].filter(Boolean).join(" · ")));
+      add(k + ".info", g, "Contrato", "line", esc([l.capacity && `${bps(l.capacity).replace(/<\/?small>/g, " ").trim()} contratado`, l.rate && `negociado ${l.rate}`].filter(Boolean).join(" · ")));
       add(k + ".dn", g, "↓ Download", "val", off ? "—" : bps(l.rx_bps), "dn");
       add(k + ".up", g, "↑ Upload", "val", off ? "—" : bps(l.tx_bps), "up");
       add(k + ".today", g, "Consumo hoje", "val", l.today_rx_bytes == null ? "—" : bytes((l.today_rx_bytes || 0) + (l.today_tx_bytes || 0)));
@@ -101,7 +101,7 @@
 
   // ------------------------------------------------------------ quadros padrão
   function defaults(o, links) {
-    const out = links.map((l) => ({ id: "link:" + l.key, title: l.label, ico: l.icon ? icon(l.icon) : LINKICO, pill: l.running,
+    const out = links.map((l) => ({ id: "link:" + l.key, title: l.label, tag: l.tag, ico: l.icon ? icon(l.icon) : LINKICO, pill: l.running,
       metrics: l.key === "main" ? ["link.main.info", "link.main.dn", "link.main.up", "link.main.today", "link.main.peak"]
         : [`link.${l.key}.info`, `link.${l.key}.dn`, `link.${l.key}.up`, `link.${l.key}.today`, `link.${l.key}.state`] }));
     const f = o.features || {};
@@ -146,20 +146,85 @@
       const m = M.get(id);
       if (!m) return;
       if (m.k === "val") { nvals++; vals.push(`<div class="nc-v ${m.c || ""}"><span>${esc(m.l)}</span><b class="num${/\d/.test(String(m.h).replace(/<[^>]*>/g, "")) ? "" : " txt"}">${m.h}</b></div>`); return; }
+      if (m.k === "line" && !String(m.h).trim()) return;   // linha vazia (ex.: link sem contrato informado) não ocupa espaço
       flush();
       if (m.k === "bar") {
         const v = m.h == null ? null : Math.max(0, Math.min(100, m.h));
         html += `<div class="nc-bar"><b class="num">${v == null ? "—" : nf0.format(v) + "%"}</b><i><em style="width:${v ?? 0}%;background:${v >= 90 ? "var(--crit)" : v >= 75 ? "var(--warn)" : "#22c55e"}"></em></i><small><span>0%</span><span>100%</span></small></div>`;
       } else {
-        html += `<div class="nc-line">${m.l === "Interface e contrato" || m.l === "PPPoE" || id === "rb.health" ? "" : `<span>${esc(m.l)}:</span> `}${m.h}</div>`;
+        html += `<div class="nc-line">${m.l === "Contrato" || m.l === "PPPoE" || id === "rb.health" ? "" : `<span>${esc(m.l)}:</span> `}${m.h}</div>`;
       }
     });
     flush();
     const st = c.pill === false ? "down" : c.pill == null ? "unk" : "ok";
     const pillTxt = c.pill === undefined ? "" : c.pill === false ? (c.pillOff || "DOWN") : c.pill == null ? "SEM DADOS" : (c.pillOn || "UP");
     const span = nvals > 8 ? 3 : nvals > 4 ? 2 : 1;
-    return { span, html: `<div class="nc-h">${c.ico || ""}<b title="${esc(c.title)}">${esc(c.title)}</b>${pillTxt ? `<span class="xst ${st}">● ${pillTxt}</span>` : ""}</div>${html || '<div class="nc-line muted">Sem informações. Use ✎ para escolher.</div>'}` };
+    return { span, html: `${c.tag ? `<div class="nc-tag"><span class="ltag${/princ/i.test(c.tag) ? " main" : ""}">${esc(c.tag)}</span></div>` : ""}<div class="nc-h">${c.ico || ""}<b title="${esc(c.title)}">${esc(c.title)}</b>${pillTxt ? `<span class="xst ${st}">● ${pillTxt}</span>` : ""}</div>${html || '<div class="nc-line muted">Sem informações. Use ✎ para escolher.</div>'}` };
   }
+
+  // ------------------------------------------------------------ sem buraco na tela
+  // Cada linha da grade é completada: o último quadro de uma linha que sobraria vazia estica até a borda.
+  function fillGaps(grid) {
+    if (!grid) return;
+    const items = [...grid.children].filter((el) => !el.hidden && el.id !== "nc-add");
+    items.forEach((el) => (el.style.gridColumn = ""));
+    if (document.body.classList.contains("editing")) return;   // no modo edição fica como está, para arrastar
+    const cs = getComputedStyle(grid);
+    const cols = cs.gridTemplateColumns.split(" ").filter(Boolean).length;
+    if (cols < 2) return;
+    const vis = items.map((el, i) => ({ el, i, cs: getComputedStyle(el) })).filter((x) => x.cs.display !== "none")
+      .sort((a, b) => (Number(a.cs.order) || 0) - (Number(b.cs.order) || 0) || a.i - b.i);
+    const spanOf = (x) => {
+      const st = x.cs.gridColumnStart, en = x.cs.gridColumnEnd;
+      if (st === "1" && en === "-1") return cols;
+      const m = /span (\d+)/.exec(st) || /span (\d+)/.exec(en);
+      return Math.min(cols, m ? Number(m[1]) : 1);
+    };
+    let pos = 0, prev = null;
+    const grow = (x, extra) => { if (x && extra > 0) x.el.style.gridColumn = `span ${x.span + extra}`; };
+    vis.forEach((x) => {
+      x.span = spanOf(x);
+      if (pos + x.span > cols) { grow(prev, cols - pos); pos = 0; }
+      pos += x.span;
+      if (pos === cols) pos = 0;
+      prev = x;
+    });
+    if (pos > 0) grow(prev, cols - pos);
+  }
+  function fillAll() {
+    fillGaps($("tiles"));
+    fillGaps(document.querySelector("main > section.grid"));
+    fillGaps($("equip"));
+  }
+  let fillT = 0;
+  window.addEventListener("resize", () => { clearTimeout(fillT); fillT = setTimeout(fillAll, 120); });
+  window.NocFill = fillAll;
+
+  // ------------------------------------------------------------ tamanho da página (− / +)
+  const ZOOMS = [50, 60, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
+  function setZoom(z) {
+    z = Math.max(ZOOMS[0], Math.min(ZOOMS[ZOOMS.length - 1], z));
+    document.documentElement.style.zoom = z === 100 ? "" : String(z / 100);
+    localStorage.setItem("nocZoom", String(z));
+    if ($("zoomval")) $("zoomval").textContent = z + "%";
+    window.dispatchEvent(new Event("resize"));
+  }
+  function initZoom() {
+    const box = $("zoomctl");
+    if (!box) return;
+    let z = Number(localStorage.getItem("nocZoom")) || 100;
+    $("zoomval").textContent = z + "%";
+    box.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-z]");
+      if (!b) return;
+      z = Number(localStorage.getItem("nocZoom")) || 100;
+      const d = Number(b.dataset.z);
+      if (!d) return setZoom(100);
+      const i = ZOOMS.findIndex((v) => v >= z);
+      setZoom(d > 0 ? ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS[i] > z ? i : i + 1)] : ZOOMS[Math.max(0, i - 1)]);
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initZoom); else initZoom();
 
   function render() {
     const o = last;
@@ -198,6 +263,7 @@
     } else if (!editing && add) add.remove();
     if ($("nc-add")) $("nc-add").style.order = 9999;
     sections();
+    fillAll();
   }
 
   // ------------------------------------------------------------ blocos da página (gráficos, quadros...)

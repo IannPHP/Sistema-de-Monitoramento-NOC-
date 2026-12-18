@@ -29,6 +29,9 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
     <em id="bellcount" @class(['crit' => $bellCount && (clone $bellOpen)->whereIn('level', ['critico', 'desastre'])->exists()]) @if (!$bellCount) hidden @endif>{{ $bellCount }}</em>
   </a>
+  <div class="zoomctl" id="zoomctl" title="Diminuir ou aumentar a página (como o zoom do navegador)">
+    <button type="button" data-z="-1" aria-label="Diminuir">−</button><button type="button" data-z="0" id="zoomval" title="Voltar para 100%">100%</button><button type="button" data-z="1" aria-label="Aumentar">+</button>
+  </div>
   <button type="button" class="nc-editbtn" id="nc-edit" hidden title="Mover, esconder e escolher as informações de cada quadro">✎ Editar layout</button>
   <div class="live"><span class="dot" id="dot"></span><span id="updated">conectando…</span></div>
 </header>
@@ -85,13 +88,10 @@
   <section class="grid">
     <div class="span-12 linkgrid" id="linkgrid">
     <div class="wanrow">
-      <div class="bigstats">
-        <div class="panel big dn"><span class="bl">Download agora</span><b id="bigdn">—</b></div>
-        <div class="panel big up"><span class="bl">Upload agora</span><b id="bigup">—</b></div>
-      </div>
-      <div class="panel">
-        <h2>Tráfego do link <span id="wanif2">ether1</span>
+      <div class="panel lpanel">
+        <h2><span class="ltag main" id="wantag">PRINCIPAL</span><span class="ltt">Tráfego do link: <b id="wanif2">—</b></span><span class="xst" id="wanst"></span>
           <span class="hint right" id="wanhint"></span></h2>
+        <div class="lnow"><span class="dn">↓ Download: <b id="bigdn">—</b></span><i>•</i><span class="up">↑ Upload: <b id="bigup">—</b></span></div>
         <div class="chart" id="c-wan"></div>
       </div>
     </div>

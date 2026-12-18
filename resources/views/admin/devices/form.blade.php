@@ -104,13 +104,14 @@
       <input name="wan_name" id="wan_name" value="{{ $o('wan_name') }}" placeholder="Nome (ex.: Link principal)" maxlength="40">
       <input name="wan_interface" id="wan_interface" value="{{ $o('wan_interface', 'ether1') }}" placeholder="Interface na RB (ex.: ether1)" list="rbIfaces" maxlength="60">
       <input class="lp" name="wan_ping" id="wan_ping" value="{{ $o('wan_ping') }}" placeholder="Ping por este link (opcional, ex.: 8.8.8.8)" maxlength="120">
-      <span class="mtag">principal</span>
+      <input class="lt" name="wan_tag" id="wan_tag" value="{{ $o('wan_tag') }}" placeholder="PRINCIPAL" maxlength="20" title="Etiqueta no painel (ex.: PRINCIPAL, BACKUP 1, DEDICADO)">
     </div>
     <input type="hidden" name="extra_links" id="extra_links" value="{{ old('extra_links', $o('extra_links')) }}">
     <input type="hidden" name="link_ping" id="link_ping" value="{{ old('link_ping', json_encode($device->opt('link_ping') ?: new \stdClass)) }}">
+    <input type="hidden" name="link_tags" id="link_tags" value="{{ old('link_tags', json_encode($device->opt('link_tags') ?: new \stdClass)) }}">
     <div class="pairs" data-kind="l" data-pairs="extra_links" data-a="Nome (ex.: Link BKP)" data-b="Interface na RB (ex.: sfp1)" data-list="rbIfaces" data-max="{{ \App\Models\Device::LINK_MAX }}"></div>
     <button type="button" class="btn sec sm" data-pair-add="extra_links">+ Adicionar link</button>
-    <small class="pairs-help">A primeira linha é o link principal (o que vai para os cartões do topo e para os relatórios). Qualquer link pode ser PPPoE: o PPPoE client da RB (ex.: pppoe-out1) mostra também o status, o tempo conectado e o IP; um cliente do PPPoE server entra como &lt;pppoe-login&gt; e fica DOWN quando a sessão cai. Use "Testar" para ver as interfaces com mais tráfego. No gráfico de cada link extra, entrada = o que chega pela interface e saída = o que sai. Alarma ("Link extra caiu") assim que a interface fica sem link. Com um destino no campo "Ping" (ex.: 8.8.8.8), a RB pinga saindo por esse link e alarma "Link sem ping" quando ele está UP mas não passa tráfego.</small>
+    <small class="pairs-help">A primeira linha é o link principal (o que vai para os cartões do topo e para os relatórios). Qualquer link pode ser PPPoE: o PPPoE client da RB (ex.: pppoe-out1) mostra também o status, o tempo conectado e o IP; um cliente do PPPoE server entra como &lt;pppoe-login&gt; e fica DOWN quando a sessão cai. Use "Testar" para ver as interfaces com mais tráfego. No gráfico de cada link extra, entrada = o que chega pela interface e saída = o que sai. Alarma ("Link extra caiu") assim que a interface fica sem link. O último campo é a etiqueta que aparece no painel antes do nome (vazio = PRINCIPAL no primeiro e BACKUP 1, 2... nos outros); escreva o que quiser, por exemplo PRINCIPAL, BACKUP, DEDICADO. Com um destino no campo "Ping" (ex.: 8.8.8.8), a RB pinga saindo por esse link e alarma "Link sem ping" quando ele está UP mas não passa tráfego.</small>
   </section>
 
   <section class="fs" data-type="mikrotik">
@@ -302,6 +303,8 @@
     });
     iconsInput.value = JSON.stringify(map);
   };
+  let linkTags = {};
+  try { linkTags = JSON.parse(document.getElementById("link_tags")?.value || "{}") || {}; } catch (e) { linkTags = {}; }
   let linkPing = {};
   try { linkPing = JSON.parse(document.getElementById("link_ping")?.value || "{}") || {}; } catch (e) { linkPing = {}; }
   let icons = {};
@@ -348,6 +351,12 @@
           if (b && c) map[b.replace(/[,=]/g, " ").trim()] = c;
         });
         document.getElementById("link_ping").value = JSON.stringify(map);
+        const tags = {};
+        box.querySelectorAll(".pair").forEach((r) => {
+          const b = r.querySelectorAll("input")[1].value.replace(/[,=]/g, " ").trim(), t = r.querySelector(".lt").value.trim();
+          if (b && t) tags[b] = t;
+        });
+        document.getElementById("link_tags").value = JSON.stringify(tags);
       }
     };
     const add = (a = "", b = "") => {
@@ -355,8 +364,8 @@
       const r = document.createElement("div");
       r.className = "pair";
       r.dataset.icon = icons[box.dataset.kind + ":" + b] || "";
-      r.innerHTML = `<button type="button" class="icobtn"></button><input placeholder="${box.dataset.a}" maxlength="40"><input placeholder="${box.dataset.b}" ${box.dataset.list ? `list="${box.dataset.list}"` : ""} maxlength="60">${box.dataset.kind === "l" ? `<input class="lp" placeholder="Ping por este link (opcional, ex.: 8.8.8.8)" maxlength="120">` : ""}<button type="button" class="btn danger sm" title="Remover">✕</button>`;
-      if (box.dataset.kind === "l") r.querySelector(".lp").value = linkPing[b] || "";
+      r.innerHTML = `<button type="button" class="icobtn"></button><input placeholder="${box.dataset.a}" maxlength="40"><input placeholder="${box.dataset.b}" ${box.dataset.list ? `list="${box.dataset.list}"` : ""} maxlength="60">${box.dataset.kind === "l" ? `<input class="lp" placeholder="Ping por este link (opcional, ex.: 8.8.8.8)" maxlength="120"><input class="lt" placeholder="BACKUP ${box.children.length + 1}" maxlength="20" title="Etiqueta no painel">` : ""}<button type="button" class="btn danger sm" title="Remover">✕</button>`;
+      if (box.dataset.kind === "l") { r.querySelector(".lp").value = linkPing[b] || ""; r.querySelector(".lt").value = linkTags[b] || ""; }
       const [ia, ib] = r.querySelectorAll("input");
       ia.value = a; ib.value = b;
       paintIcon(r);

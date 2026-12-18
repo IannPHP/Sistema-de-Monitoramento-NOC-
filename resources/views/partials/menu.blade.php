@@ -17,6 +17,8 @@
   $svg = fn ($k) => '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true">'.$ico[$k].'</svg>';
 @endphp
 <script>if (localStorage.getItem('nocMenu') === 'mini') document.documentElement.classList.add('menu-mini');</script>
+{{-- tamanho da página (− / + no topo do painel), lembrado no navegador e usado em todas as telas --}}
+<script>(function(){var z=Number(localStorage.getItem('nocZoom'))||100;if(z!==100)document.documentElement.style.zoom=z/100;})();</script>
 <link rel="stylesheet" href="/noc/menu.css?v={{ filemtime(public_path('noc/menu.css')) }}">
 <button class="menu-open" type="button" aria-label="Abrir menu" onclick="document.documentElement.classList.add('menu-show')">{!! $svg('menu') !!}</button>
 <aside class="sidemenu" aria-label="Menu principal">

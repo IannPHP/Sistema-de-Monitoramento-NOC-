@@ -112,7 +112,9 @@
       width: box.clientWidth,
       height,
       padding: [8, 8, 0, 0],
-      cursor: { points: { size: 8, width: 2, stroke: "#0b0f15" }, y: false, drag: { x: false } },
+      // com o − / + da página (zoom no <html>) a posição do mouse chega escalada: corrige para o cursor ficar embaixo do mouse
+      cursor: { points: { size: 8, width: 2, stroke: "#0b0f15" }, y: false, drag: { x: false },
+        move: (u, left, top) => { const z = Number(document.documentElement.style.zoom) || 1; return z === 1 ? [left, top] : [left / z, top / z]; } },
       legend: { show: false },
       scales: { x: { time: true }, y: opts.log
         // escala log: tráfego baixo (bps/Kbps) e picos (centenas de Mbps) aparecem no mesmo gráfico
@@ -307,6 +309,12 @@
       last.classList.add("wide");
     }
   }
+  // etiqueta do link (PRINCIPAL, BACKUP 1...): azul quando fala em principal, laranja nas outras
+  function tagEl(el, t) {
+    el.textContent = t || "";
+    el.hidden = !t;
+    el.classList.toggle("main", /princ/i.test(t || ""));
+  }
   function renderLinks(list) {
     // links lado a lado: o principal e os extras dividem a largura e se ajustam (no celular, um embaixo do outro)
     const box = $("linkgrid");
@@ -317,13 +325,10 @@
       linkKeys = list.map((l) => l.key);
       box.querySelectorAll(".wanrow.xl").forEach((e) => e.remove());
       box.insertAdjacentHTML("beforeend", list.map((l) => `<div class="wanrow xl">
-        <div class="bigstats">
-          <div class="panel big dn"><span class="bl">Entrada agora</span><b id="xl-dn-${l.key}">—</b></div>
-          <div class="panel big up"><span class="bl">Saída agora</span><b id="xl-up-${l.key}">—</b></div>
-        </div>
-        <div class="panel">
-          <h2>${l.icon && window.nocIcon ? nocIcon(l.icon) : ""}${esc(l.label)} <span class="hint">${esc(l.interface)}</span>
-            <span class="xst" id="xl-st-${l.key}"></span><span class="hint right" id="xl-pp-${l.key}">link extra · entrada e saída da interface</span></h2>
+        <div class="panel lpanel">
+          <h2><span class="ltag" id="xl-tag-${l.key}"></span><span class="ltt">Tráfego do link: <b>${l.icon && window.nocIcon ? nocIcon(l.icon) : ""}${esc(l.label)}</b></span><span class="xst" id="xl-st-${l.key}"></span>
+            <span class="hint right" id="xl-pp-${l.key}"></span></h2>
+          <div class="lnow"><span class="dn">↓ Download: <b id="xl-dn-${l.key}">—</b></span><i>•</i><span class="up">↑ Upload: <b id="xl-up-${l.key}">—</b></span></div>
           <div class="chart tall" id="c-xl-${l.key}"></div>
         </div></div>`).join(""));
       list.forEach((l) => trafficChart("c-xl-" + l.key, [{ label: "Entrada", color: C.down }, { label: "Saída", color: C.up }], {}));
@@ -332,12 +337,13 @@
       loadLinkSeries();
     }
     list.forEach((l) => {
-      $("xl-dn-" + l.key).innerHTML = bps(l.rx_bps, true);
-      $("xl-up-" + l.key).innerHTML = bps(l.tx_bps, true);
+      $("xl-dn-" + l.key).innerHTML = bps(l.rx_bps);
+      $("xl-up-" + l.key).innerHTML = bps(l.tx_bps);
+      tagEl($("xl-tag-" + l.key), l.tag);
       const st = $("xl-st-" + l.key);
       st.className = "xst " + (l.running === false ? "down" : l.running == null ? "unk" : "ok");
       st.textContent = l.running === false ? "DOWN" : l.running == null ? "sem leitura" : "UP";
-      $("xl-pp-" + l.key).textContent = [l.pppoe && pppoeTxt(l.pppoe), l.ping && lpTxt(l.ping)].filter(Boolean).join(" · ") || "link extra · entrada e saída da interface";
+      $("xl-pp-" + l.key).textContent = [l.pppoe && pppoeTxt(l.pppoe), l.ping && lpTxt(l.ping)].filter(Boolean).join(" · ");
     });
     layoutLinkgrid();
   }
@@ -533,13 +539,17 @@
     const w = o.wan || {};
     $("wanpre").hidden = !!w.label;
     $("wanif").innerHTML = `${w.icon && window.nocIcon ? nocIcon(w.icon) : ""}${esc(w.label || w.interface || "")}`;
-    $("wanif2").textContent = w.label ? `${w.label} · ${w.interface}` : w.interface || "";
+    // nome da porta (ether1...) não aparece no painel: só o nome do link (o cadastro na Administração)
+    $("wanif2").innerHTML = `${w.icon && window.nocIcon ? nocIcon(w.icon) : ""}${esc(w.label || "Link principal")}`;
+    tagEl($("wantag"), w.tag);
+    $("wanst").className = "xst " + (w.up == null ? "unk" : w.up ? "ok" : "down");
+    $("wanst").textContent = w.up == null ? "sem leitura" : w.up ? "UP" : "DOWN";
     setStatus($("wanstatus"), w.up, w.up == null ? "Sem dados" : w.up ? "UP" : "DOWN");
     $("wanlink").textContent = [w.pppoe ? pppoeTxt(w.pppoe) : w.link_rate && `Negociado em ${w.link_rate}`, w.capacity_bps && `Contratado ${bps(w.capacity_bps)}`, w.ping && lpTxt(w.ping)].filter(Boolean).join(" · ") || "—";
     $("rx").innerHTML = bps(w.rx_bps, true);
     $("tx").innerHTML = bps(w.tx_bps, true);
-    $("bigdn").innerHTML = bps(w.rx_bps, true);
-    $("bigup").innerHTML = bps(w.tx_bps, true);
+    $("bigdn").innerHTML = bps(w.rx_bps);
+    $("bigup").innerHTML = bps(w.tx_bps);
     const pct = w.capacity_bps && w.rx_bps != null ? Math.min(100, (w.rx_bps / w.capacity_bps) * 100) : null;
     $("rxbar").style.width = (pct ?? 0) + "%";
     $("rxbar").style.background = pct >= 90 ? "var(--crit)" : pct >= 75 ? "var(--warn)" : "var(--down)";
@@ -547,7 +557,7 @@
     $("peak").textContent = "Pico de download hoje: " + bps(w.peak_today_bps);
     $("today").innerHTML = bytes((w.today_rx_bytes || 0) + (w.today_tx_bytes || 0), true);
     $("todaysub").textContent = `↓ ${bytes(w.today_rx_bytes)} · ↑ ${bytes(w.today_tx_bytes)}`;
-    $("wanhint").textContent = w.capacity_bps ? `capacidade ${bps(w.capacity_bps)}` : "";
+    $("wanhint").textContent = [w.pppoe && pppoeTxt(w.pppoe), w.ping && lpTxt(w.ping), w.capacity_bps && `capacidade ${bps(w.capacity_bps)}`].filter(Boolean).join(" · ");
 
     // quadros do topo (um por link, RB, PPPoE, OLT e os criados no Editar layout)
     window.NocCards?.update(o);
@@ -657,7 +667,7 @@
     if (ports.length) {
       const rows = ports.map((p) => {
         const st = p.running === false ? 0 : p.running == null ? 1 : 2;
-        return eqRow(st, p.label, p.interface, spark(p.spark), st === 2 ? `↓ ${bps(p.tx_bps)}` : "",
+        return eqRow(st, p.label, "", spark(p.spark), st === 2 ? `↓ ${bps(p.tx_bps)}` : "",
           st === 0 ? "DOWN" : st === 1 ? "?" : "UP", st === 1 ? "Interface não encontrada na RB" : `↓ ${bps(p.tx_bps)} ↑ ${bps(p.rx_bps)}`, p.icon);
       });
       const down = ports.reduce((a, p) => a + (p.tx_bps || 0), 0), up = ports.reduce((a, p) => a + (p.rx_bps || 0), 0);

@@ -108,6 +108,7 @@ class NocApiController extends Controller
             $out['wan'] = [
                 'interface' => $rbDev->opt('wan_interface', 'ether1'),
                 'label' => $rbDev->opt('wan_name'),
+                'tag' => $rbDev->opt('wan_tag') ?: 'PRINCIPAL',
                 'icon' => $rbDev->mikrotikConfig()['icons']['l:'.$rbDev->opt('wan_interface', 'ether1')] ?? null,
                 'up' => $rb && ! $stale ? (bool) ($rb['wan_up'] ?? false) : null,
                 'link_rate' => $rb['link_rate'] ?? null,
@@ -142,7 +143,11 @@ class NocApiController extends Controller
             [, $links] = Store::getState($k('links'));
             $lpByIface = array_column(array_values($lping), null, 'interface');
             $llabels = array_column($rbDev->mikrotikConfig()['link_list'], 0, 1);
+            // etiqueta de cada link (PRINCIPAL, BACKUP 1...): o Jose Ian escolhe na Administração; vazio = padrão pela ordem
+            $tags = (array) ($rbDev->opt('link_tags') ?: []);
+            $lorder = array_flip(array_keys($llabels));
             $out['links'] = array_values(array_map(fn ($l) => ['label' => $llabels[$l['interface']], 'icon' => $icons['l:'.$l['interface']] ?? null,
+                'tag' => ($tags[$l['interface']] ?? '') !== '' ? $tags[$l['interface']] : 'BACKUP '.(($lorder[$l['interface']] ?? 0) + 1),
                 'ping' => $stale ? null : ($lpByIface[$l['interface']] ?? null),
                 'running' => $stale ? null : $l['running']] + $l,
                 array_filter($links ?: [], fn ($l) => isset($llabels[$l['interface']]))));

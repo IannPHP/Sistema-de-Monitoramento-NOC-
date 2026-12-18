@@ -446,13 +446,13 @@ body.no-olt #rbpanel { grid-column: span 12; }
 @media print { .nocfoot { display: none; } }
 
 /* ---- quadros do topo (cards.js): um por link, RB, PPPoE, OLT e quadros criados no Editar layout */
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 14px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px; }
 .cards > [hidden] { display: none !important; }
 .ncard { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
 .ncard.sp-2 { grid-column: span 2; } .ncard.sp-3 { grid-column: span 3; }
 .ncard.isdown { border-color: rgba(228,89,89,.35); }
 .nc-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.nc-h b { flex: 1; min-width: 0; font-size: 12.5px; letter-spacing: .5px; text-transform: uppercase; overflow-wrap: anywhere; line-height: 1.25; }
+.nc-h b { flex: 1; min-width: 0; font-size: 12.5px; letter-spacing: .5px; text-transform: uppercase; overflow-wrap: break-word; line-height: 1.25; }
 .nc-h .lico, .nc-h .eqico { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.8; }
 .nc-h .xst { flex: none; font-size: 10.5px; }
 .nc-line { font-size: 12px; color: var(--muted); padding-bottom: 8px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; }
@@ -513,3 +513,26 @@ body.editing main > section.grid > [data-sec] { position: relative; outline: 1px
 @media (max-width: 760px) { .nc-editbtn { display: none; } }
 
 .nc-v b.txt { font-size: 15px; padding-top: 4px; white-space: normal; overflow: visible; }
+
+/* painéis dos links (estilo do print do Jose Ian): etiqueta, nome, status e download/upload numa linha, sem quadros ao lado */
+.linkgrid .wanrow, .linkgrid.multi .wanrow, .linkgrid.multi > .wanrow.wide { grid-template-columns: minmax(0, 1fr); }
+.lpanel h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lpanel h2 .ltt { font-weight: 700; } .lpanel h2 .ltt b { font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
+.lpanel h2 .ltt b .lico, .lpanel h2 .ltt b svg { width: 15px; height: 15px; }
+.lpanel h2 .hint.right { margin-left: auto; }
+.ltag { flex: none; font-size: 10.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: #fff; background: #c27a12; border-radius: 5px; padding: 3px 8px; line-height: 1.2; }
+.ltag.main { background: #2f6fd6; }
+.ltag[hidden] { display: none; }
+.nc-h .ltag { font-size: 9.5px; padding: 2px 6px; }
+.lnow { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); background: rgba(255,255,255,.03); border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; margin: 2px 0 6px; }
+.lnow b { color: var(--text); font-variant-numeric: tabular-nums; } .lnow b small { font-size: 11px; }
+.lnow .dn { color: #6aa8ff; } .lnow .up { color: #ff9a4d; } .lnow i { font-style: normal; opacity: .5; }
+
+/* − 100% + no topo: tamanho da página */
+.zoomctl { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: rgba(255,255,255,.03); flex: none; }
+.zoomctl button { background: transparent; border: 0; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 9px; cursor: pointer; min-width: 30px; }
+.zoomctl button + button { border-left: 1px solid var(--line); }
+.zoomctl #zoomval { font-size: 11.5px; color: var(--muted); min-width: 48px; font-variant-numeric: tabular-nums; }
+.zoomctl button:hover { background: rgba(59,112,162,.2); }
+@media (max-width: 760px) { .zoomctl { display: none; } }
+.nc-tag { margin: -4px 0 6px; line-height: 1; }

@@ -1,0 +1,491 @@
+/* Mapas de topologia: desenha os hosts e as linhas em SVG, pinta pela situação (/api/overview)
+   e, para admin e técnico, permite mover, criar, ligar e apagar hosts. */
+(function () {
+  "use strict";
+  const CFG = window.NOC_MAP;
+  const NS = "http://www.w3.org/2000/svg";
+  const $ = (id) => document.getElementById(id);
+  const svg = $("mpSvg");
+  const stage = $("mpStage");
+  const side = $("mpSide");
+  const R = 30; // raio do círculo de cada host
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
+
+  let map = null;        // {w, h, nodes, links} como está no servidor
+  let draft = null;      // cópia sendo editada
+  let ov = null;         // última resposta do /api/overview
+  let editing = false;
+  let linkMode = false;
+  let linkFrom = null;
+  let sel = null;        // {kind: "node"|"link", id}
+  let dirty = false;
+  let vb = null;         // área visível {x, y, w, h}
+  let seq = 0;
+
+  const cur = () => (editing ? draft : map);
+  const nodeById = (id) => cur().nodes.find((n) => n.id === id);
+  const iconSvg = (code, size) => {
+    const i = (window.NOC_ICONS || {})[code] || window.NOC_ICONS.roteador;
+    return `<svg x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${i[1]}</svg>`;
+  };
+
+  /* ---------- situação de cada host ---------- */
+
+  // true = no ar, false = caiu, null = sem monitoramento ou sem leitura
+  function own(n) {
+    const o = ov;
+    if (!o) return null;
+    const r = n.ref || "";
+    const by = (list, key, val) => (list || []).find((x) => String(x[key]) === String(val));
+    const pingOk = (p) => (p && p.loss != null ? p.loss < 100 : p && p.error ? false : null);
+    if (r === "rb") return o.rb_device ? (o.age == null ? null : o.age <= (o.poll_seconds || 15) * 4) : null;
+    if (r === "wan") return o.wan ? o.wan.up : null;
+    if (r === "olt") {
+      if (o.olt && o.olt.up != null) return !!o.olt.up;
+      return pingOk(o.olt_ping);
+    }
+    const [kind, ...rest] = r.split(":");
+    const val = rest.join(":");
+    if (kind === "link") { const l = by(o.links, "interface", val); return l ? l.running : null; }
+    if (kind === "port") { const p = by(o.ports, "interface", val); return p ? p.running : null; }
+    if (kind === "equip") { const e = by(o.equip, "target", val); return e ? e.up : null; }
+    if (kind === "host") { const h = by(o.others, "id", val); return h ? h.up : null; }
+    if (kind === "ping") return pingOk(by(o.rbping, "target", val));
+    // sem ligação escolhida: tenta pelo IP e depois pela porta
+    if (n.ip) {
+      const e = by(o.equip, "target", n.ip); if (e) return e.up;
+      const h = by(o.others, "host", n.ip); if (h) return h.up;
+      const p = by(o.rbping, "target", n.ip); if (p) return pingOk(p);
+      if (o.olt_ping && o.olt_ping.target === n.ip) return pingOk(o.olt_ping);
+    }
+    if (n.port) {
+      const p = by(o.ports, "interface", n.port); if (p) return p.running;
+      const l = by(o.links, "interface", n.port); if (l) return l.running;
+      if (o.wan && o.wan.interface === n.port) return o.wan.up;
+    }
+    return null;
+  }
+
+  // up | down | cut (sem caminho até a RB por causa de um host que caiu) | unk
+  function statuses(m) {
+    const st = {};
+    m.nodes.forEach((n) => { const s = own(n); st[n.id] = s === true ? "up" : s === false ? "down" : "unk"; });
+    const root = m.nodes.find((n) => n.ref === "rb");
+    if (!root) return st;
+    const adj = {};
+    m.links.forEach((l) => { (adj[l.a] = adj[l.a] || []).push(l.b); (adj[l.b] = adj[l.b] || []).push(l.a); });
+    const walk = (passDown) => {
+      const seen = new Set([root.id]); const q = [root.id];
+      while (q.length) {
+        const id = q.shift();
+        if (!passDown && st[id] === "down") continue;
+        (adj[id] || []).forEach((nb) => { if (!seen.has(nb)) { seen.add(nb); q.push(nb); } });
+      }
+      return seen;
+    };
+    if (st[root.id] === "down") {
+      // a RB caiu: tudo que está ligado a ela fica vermelho
+      walk(true).forEach((id) => { if (id !== root.id) st[id] = "cut"; });
+      return st;
+    }
+    const all = walk(true), ok = walk(false);
+    all.forEach((id) => { if (!ok.has(id) && st[id] !== "down") st[id] = "cut"; });
+    return st;
+  }
+
+  function describe(n, s) {
+    const o = ov || {};
+    const r = n.ref || "";
+    const [kind, ...rest] = r.split(":");
+    const val = rest.join(":");
+    const by = (list, key) => (list || []).find((x) => String(x[key]) === String(val));
+    if (s === "cut") {
+      const root = cur().nodes.find((x) => x.ref === "rb");
+      return root && own(root) === false ? "A RB não responde: tudo que depende dela fica vermelho." : "Sem caminho até a RB: um host no caminho caiu.";
+    }
+    if (r === "rb") return s === "down" ? "A RB não responde. Tudo depende dela." : o.age != null ? `RB respondendo (última coleta há ${o.age}s).` : "Aguardando a coleta da RB.";
+    if (r === "wan") return o.wan && o.wan.up === false ? "Link principal DOWN." : o.wan && o.wan.up ? "Link principal UP." : "Sem leitura do link.";
+    if (kind === "equip") { const e = by(o.equip, "target"); if (e) return e.up ? `Respondendo${e.rtt != null ? ` · ${Math.round(e.rtt)} ms` : ""}` : "Sem resposta ao ping."; }
+    if (kind === "port") { const p = by(o.ports, "interface"); if (p) return p.running === false ? "Porta sem link." : "Porta com link."; }
+    if (kind === "link") { const l = by(o.links, "interface"); if (l) return l.running === false ? "Link DOWN." : "Link UP."; }
+    if (kind === "host") {
+      const h = by(o.others, "id");
+      if (h) return (h.checks || []).map((c) => `${c.ok === false ? "✗" : c.ok ? "✓" : "·"} ${c.name}: ${c.text || ""}`).join("\n") || "Sem verificações.";
+    }
+    return s === "up" ? "No ar." : s === "down" ? "Caiu." : "Sem monitoramento: escolha em \"Monitorado por\" ou informe IP/porta que o painel já acompanha.";
+  }
+
+  /* ---------- desenho ---------- */
+
+  function setViewBox() { svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); }
+  function fit() {
+    const m = cur();
+    if (!m.nodes.length) { vb = { x: 0, y: 0, w: m.w, h: m.h }; setViewBox(); return; }
+    const xs = m.nodes.map((n) => n.x), ys = m.nodes.map((n) => n.y);
+    const pad = 90;
+    let x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad + 30;
+    // mantém a proporção da área do mapa na tela
+    const box = stage.getBoundingClientRect();
+    const ar = box.width / Math.max(1, box.height);
+    let w = x1 - x0, h = y1 - y0;
+    if (w / h < ar) { const nw = h * ar; x0 -= (nw - w) / 2; w = nw; } else { const nh = w / ar; y0 -= (nh - h) / 2; h = nh; }
+    vb = { x: x0, y: y0, w, h };
+    setViewBox();
+  }
+
+  function render() {
+    const m = cur();
+    const st = statuses(m);
+    const red = (id) => st[id] === "down" || st[id] === "cut";
+    let h = "";
+    m.links.forEach((l) => {
+      const a = nodeById(l.a), b = nodeById(l.b);
+      if (!a || !b) return;
+      const cls = red(l.a) || red(l.b) ? "down" : st[l.a] === "up" || st[l.b] === "up" ? "up" : "unk";
+      const on = sel && sel.kind === "link" && sel.id === l.id ? " sel" : "";
+      h += `<g class="mp-link ${cls}${on}" data-link="${esc(l.id)}"><line class="hit" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`
+        + `<line class="ln" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+      if (l.label) {
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        h += `<text class="ll" x="${mx}" y="${my - 6}" text-anchor="middle">${esc(l.label)}</text>`;
+      }
+      h += "</g>";
+    });
+    m.nodes.forEach((n) => {
+      const s = st[n.id];
+      const on = (sel && sel.kind === "node" && sel.id === n.id) || linkFrom === n.id ? " sel" : "";
+      const sub = [n.ip, n.port].filter(Boolean).join(" · ");
+      const tip = `${n.label || ""}${sub ? "\n" + sub : ""}\n${describe(n, s)}`;
+      h += `<g class="mp-node ${s}${on}${n.ref === "rb" ? " root" : ""}" data-node="${esc(n.id)}" transform="translate(${n.x} ${n.y})">`
+        + `<title>${esc(tip)}</title>`
+        + `<circle class="halo" r="${R + 7}"/><circle class="disc" r="${R}"/>`
+        + `<g class="ico">${iconSvg(n.icon, 30)}</g>`
+        + `<text class="nl" y="${R + 18}" text-anchor="middle">${esc(n.label || "")}</text>`
+        + (sub ? `<text class="ns" y="${R + 36}" text-anchor="middle">${esc(sub)}</text>` : "")
+        + "</g>";
+    });
+    svg.innerHTML = h;
+    $("mpEmpty").hidden = m.nodes.length > 0;
+    if (sel) renderSide(); else side.hidden = true;
+  }
+
+  /* ---------- painel lateral (detalhes / edição) ---------- */
+
+  function refOptions(curRef) {
+    const o = ov || {};
+    const opts = [["", "Pelo IP ou porta informados"]];
+    if (o.rb_device) opts.push(["rb", `RB · ${o.rb_device.name}`]);
+    if (o.wan && o.wan.interface) opts.push(["wan", `Link principal · ${o.wan.label || "Internet"}`]);
+    (o.links || []).forEach((l) => opts.push(["link:" + l.interface, `Link · ${l.label}`]));
+    if (o.features && o.features.olt) opts.push(["olt", "OLT"]);
+    (o.ports || []).forEach((p) => opts.push(["port:" + p.interface, `Porta da RB · ${p.label}`]));
+    (o.equip || []).filter((e) => !e.range).forEach((e) => opts.push(["equip:" + e.target, `Equipamento · ${e.label} (${e.target})`]));
+    (o.others || []).forEach((x) => opts.push(["host:" + x.id, `Host · ${x.name}`]));
+    (o.rbping_targets || []).forEach((t, i) => opts.push(["ping:" + t, `Ping da RB · ${(o.rbping_labels || [])[i] || t}`]));
+    if (curRef && !opts.some((x) => x[0] === curRef)) opts.push([curRef, curRef + " (sem leitura agora)"]);
+    return opts.map(([v, t]) => `<option value="${esc(v)}"${v === (curRef || "") ? " selected" : ""}>${esc(t)}</option>`).join("");
+  }
+
+  function renderSide() {
+    const m = cur();
+    const st = statuses(m);
+    if (sel.kind === "link") {
+      const l = m.links.find((x) => x.id === sel.id);
+      if (!l) { sel = null; side.hidden = true; return; }
+      const a = nodeById(l.a), b = nodeById(l.b);
+      side.hidden = false;
+      side.innerHTML = `<div class="mp-sh"><b>Ligação</b><button type="button" class="x" data-close>×</button></div>
+        <p class="mp-muted">${esc(a?.label || "?")} ⟷ ${esc(b?.label || "?")}</p>
+        ${editing ? `<label>Texto na linha<input data-f="label" maxlength="40" value="${esc(l.label || "")}" placeholder="Ex.: fibra, ether5, 1 Gbps"></label>
+        <button type="button" class="btn danger sm" data-del-link>Apagar ligação</button>` : ""}`;
+      return;
+    }
+    const n = nodeById(sel.id);
+    if (!n) { sel = null; side.hidden = true; return; }
+    const s = st[n.id];
+    const label = { up: "No ar", down: "Caiu", cut: "Sem caminho (caiu antes)", unk: "Sem monitoramento" }[s];
+    side.hidden = false;
+    if (!editing) {
+      side.innerHTML = `<div class="mp-sh"><span class="mp-ico ${s}">${window.nocIcon(n.icon, "eqico")}</span><b>${esc(n.label || "Host")}</b><button type="button" class="x" data-close>×</button></div>
+        <div class="mp-st ${s}">${label}</div>
+        ${n.ip ? `<div class="mp-kv"><span>IP</span><b>${esc(n.ip)}</b></div>` : ""}
+        ${n.port ? `<div class="mp-kv"><span>Porta</span><b>${esc(n.port)}</b></div>` : ""}
+        <pre class="mp-desc">${esc(describe(n, s))}</pre>`;
+      return;
+    }
+    const icons = Object.entries(window.NOC_ICONS).map(([k, v]) => `<option value="${k}"${k === n.icon ? " selected" : ""}>${esc(v[0])}</option>`).join("");
+    side.innerHTML = `<div class="mp-sh"><span class="mp-ico ${s}">${window.nocIcon(n.icon, "eqico")}</span><b>Host</b><button type="button" class="x" data-close>×</button></div>
+      <div class="mp-st ${s}">${label}</div>
+      <label>Nome<input data-f="label" maxlength="40" value="${esc(n.label || "")}"></label>
+      <label>Ícone<select data-f="icon">${icons}</select></label>
+      <label>Monitorado por<select data-f="ref">${refOptions(n.ref)}</select></label>
+      <label>IP<input data-f="ip" maxlength="80" value="${esc(n.ip || "")}" placeholder="Ex.: 10.0.0.2"></label>
+      <label>Porta<input data-f="port" maxlength="60" value="${esc(n.port || "")}" placeholder="Ex.: ether5"></label>
+      <p class="mp-muted">Fica vermelho quando o que está em "Monitorado por" cai. Sem escolha, o mapa procura o IP ou a porta entre o que a RB e os hosts já acompanham.</p>
+      <div class="mp-row">
+        <button type="button" class="btn sec sm" data-link-from>⟷ Ligar a outro</button>
+        <button type="button" class="btn danger sm" data-del-node>Apagar host</button>
+      </div>`;
+  }
+
+  side.addEventListener("input", (ev) => {
+    const f = ev.target.dataset.f;
+    if (!f || !editing || !sel) return;
+    const obj = sel.kind === "node" ? nodeById(sel.id) : draft.links.find((x) => x.id === sel.id);
+    if (!obj) return;
+    obj[f] = ev.target.value;
+    if (f === "ref") {
+      // ao escolher o que monitora, preenche nome, IP e porta que estiverem vazios
+      const [kind, ...rest] = ev.target.value.split(":"); const val = rest.join(":");
+      const o = ov || {};
+      if (kind === "equip") { const e = (o.equip || []).find((x) => x.target === val); obj.ip = obj.ip || val; if (!obj.label && e) obj.label = e.label; }
+      if (kind === "port") { const p = (o.ports || []).find((x) => x.interface === val); obj.port = obj.port || val; if (!obj.label && p) obj.label = p.label; }
+      if (kind === "link") { const l = (o.links || []).find((x) => x.interface === val); obj.port = obj.port || val; if (!obj.label && l) obj.label = l.label; }
+      if (kind === "host") { const h = (o.others || []).find((x) => String(x.id) === val); if (h) { obj.ip = obj.ip || h.host || ""; if (!obj.label) obj.label = h.name; } }
+      if (kind === "ping") obj.ip = obj.ip || val;
+    }
+    dirty = true;
+    const keep = f === "label" || f === "ip" || f === "port";
+    if (keep) { renderNodesOnly(); } else { render(); }
+  });
+  // texto digitado: redesenha o mapa sem refazer o formulário (não perde o cursor)
+  function renderNodesOnly() {
+    const keep = sel;
+    sel = null; render(); sel = keep;
+    const g = keep && svg.querySelector(`[data-${keep.kind}="${CSS.escape(keep.id)}"]`);
+    if (g) g.classList.add("sel");
+    side.hidden = false;
+  }
+
+  side.addEventListener("click", (ev) => {
+    const t = ev.target.closest("button");
+    if (!t) return;
+    if (t.hasAttribute("data-close")) { sel = null; render(); }
+    if (t.hasAttribute("data-del-node")) {
+      draft.links = draft.links.filter((l) => l.a !== sel.id && l.b !== sel.id);
+      draft.nodes = draft.nodes.filter((n) => n.id !== sel.id);
+      sel = null; dirty = true; render();
+    }
+    if (t.hasAttribute("data-del-link")) { draft.links = draft.links.filter((l) => l.id !== sel.id); sel = null; dirty = true; render(); }
+    if (t.hasAttribute("data-link-from")) { setLinkMode(true); linkFrom = sel.id; hint(); render(); }
+  });
+
+  /* ---------- arrastar, ligar, aproximar ---------- */
+
+  function toMap(ev) {
+    const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY;
+    return p.matrixTransform(svg.getScreenCTM().inverse());
+  }
+
+  let drag = null;
+  const touches = new Map();
+  let pinch = null;
+  svg.addEventListener("pointerdown", (ev) => {
+    touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (touches.size === 2) {
+      const [a, b] = [...touches.values()];
+      drag = null;
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), vb: { ...vb }, c: toMap({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 }) };
+      return;
+    }
+    const g = ev.target.closest("[data-node]");
+    const lk = ev.target.closest("[data-link]");
+    const p = toMap(ev);
+    if (g) {
+      const id = g.dataset.node;
+      if (editing && linkMode) {
+        if (!linkFrom) { linkFrom = id; }
+        else if (linkFrom !== id) { addLink(linkFrom, id); linkFrom = null; }
+        hint(); render(); return;
+      }
+      const n = nodeById(id);
+      drag = { kind: "node", id, dx: p.x - n.x, dy: p.y - n.y, moved: false, sx: ev.clientX, sy: ev.clientY };
+      svg.setPointerCapture(ev.pointerId);
+      return;
+    }
+    if (lk) { sel = { kind: "link", id: lk.dataset.link }; render(); return; }
+    drag = { kind: "pan", sx: ev.clientX, sy: ev.clientY, vb: { ...vb }, moved: false };
+    svg.setPointerCapture(ev.pointerId);
+  });
+  svg.addEventListener("pointermove", (ev) => {
+    if (touches.has(ev.pointerId)) touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pinch && touches.size === 2) {
+      const [a, b] = [...touches.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      vb = { ...pinch.vb };
+      zoom(pinch.d / Math.max(10, d), pinch.c.x, pinch.c.y);
+      return;
+    }
+    if (!drag) return;
+    if (Math.abs(ev.clientX - drag.sx) + Math.abs(ev.clientY - drag.sy) > 4) drag.moved = true;
+    if (!drag.moved) return;
+    if (drag.kind === "node") {
+      if (!editing) return;
+      const p = toMap(ev);
+      const n = nodeById(drag.id);
+      n.x = Math.round(Math.max(0, p.x - drag.dx)); n.y = Math.round(Math.max(0, p.y - drag.dy));
+      // encaixe leve numa grade de 10px
+      n.x -= n.x % 10; n.y -= n.y % 10;
+      dirty = true;
+      const g = svg.querySelector(`[data-node="${CSS.escape(n.id)}"]`);
+      if (g) g.setAttribute("transform", `translate(${n.x} ${n.y})`);
+      cur().links.forEach((l) => {
+        if (l.a !== n.id && l.b !== n.id) return;
+        const a = nodeById(l.a), b = nodeById(l.b);
+        svg.querySelectorAll(`[data-link="${CSS.escape(l.id)}"] line`).forEach((ln) => { ln.setAttribute("x1", a.x); ln.setAttribute("y1", a.y); ln.setAttribute("x2", b.x); ln.setAttribute("y2", b.y); });
+        const t = svg.querySelector(`[data-link="${CSS.escape(l.id)}"] text`);
+        if (t) { t.setAttribute("x", (a.x + b.x) / 2); t.setAttribute("y", (a.y + b.y) / 2 - 6); }
+      });
+    } else {
+      const k = vb.w / svg.getBoundingClientRect().width;
+      vb.x = drag.vb.x - (ev.clientX - drag.sx) * k; vb.y = drag.vb.y - (ev.clientY - drag.sy) * k;
+      setViewBox();
+    }
+  });
+  const endDrag = (ev) => {
+    touches.delete(ev.pointerId);
+    if (pinch) { if (touches.size < 2) pinch = null; return; }
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (d.kind === "node" && !d.moved) { sel = { kind: "node", id: d.id }; render(); }
+    else if (d.kind === "node") render();
+    else if (d.kind === "pan" && !d.moved && sel) { sel = null; render(); }
+  };
+  svg.addEventListener("pointerup", endDrag);
+  svg.addEventListener("pointercancel", endDrag);
+
+  function zoom(f, cx, cy) {
+    const nw = Math.max(200, Math.min(12000, vb.w * f));
+    const k = nw / vb.w;
+    if (cx == null) { cx = vb.x + vb.w / 2; cy = vb.y + vb.h / 2; }
+    vb = { x: cx - (cx - vb.x) * k, y: cy - (cy - vb.y) * k, w: nw, h: vb.h * k };
+    setViewBox();
+  }
+  svg.addEventListener("wheel", (ev) => { ev.preventDefault(); const p = toMap(ev); zoom(ev.deltaY > 0 ? 1.15 : 1 / 1.15, p.x, p.y); }, { passive: false });
+  $("mpZin").onclick = () => zoom(1 / 1.25);
+  $("mpZout").onclick = () => zoom(1.25);
+  $("mpZfit").onclick = fit;
+
+  function addLink(a, b) {
+    if (draft.links.some((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a))) return;
+    draft.links.push({ id: "n" + Date.now().toString(36) + (seq++), a, b });
+    dirty = true;
+  }
+
+  /* ---------- modo edição ---------- */
+
+  function hint() {
+    const el = $("mpHint");
+    if (!el) return;
+    el.textContent = linkMode ? (linkFrom ? `Agora clique no host que vai ligar com "${nodeById(linkFrom)?.label || "?"}". Esc para parar.` : "Clique no primeiro host da ligação. Esc para parar.")
+      : "Arraste os hosts para mudar de lugar. Clique para editar.";
+    el.classList.toggle("on", linkMode);
+  }
+  function setLinkMode(on) {
+    linkMode = on; linkFrom = null;
+    $("mpLinkMode").classList.toggle("on", on);
+    svg.classList.toggle("linking", on);
+    hint();
+  }
+  function setEditing(on) {
+    editing = on;
+    draft = on ? JSON.parse(JSON.stringify(map)) : null;
+    dirty = false; sel = null;
+    document.body.classList.toggle("mp-editing", on);
+    $("mpTools").hidden = !on;
+    $("mpEdit").hidden = on;
+    if (!on) setLinkMode(false);
+    render();
+  }
+
+  if (CFG.canEdit) {
+    $("mpEdit").onclick = () => setEditing(true);
+    $("mpCancel").onclick = () => { if (!dirty || confirm("Descartar as mudanças deste mapa?")) setEditing(false); };
+    $("mpLinkMode").onclick = () => setLinkMode(!linkMode);
+    $("mpName").oninput = () => { dirty = true; };
+    const pal = $("mpPalette");
+    pal.innerHTML = Object.entries(window.NOC_ICONS).map(([k, v]) => `<button type="button" data-icon="${k}" title="${esc(v[0])}">${window.nocIcon(k, "eqico")}<span>${esc(v[0])}</span></button>`).join("");
+    $("mpAdd").onclick = (ev) => { ev.stopPropagation(); pal.hidden = !pal.hidden; };
+    document.addEventListener("click", (ev) => { if (!pal.hidden && !ev.target.closest(".mp-addwrap")) pal.hidden = true; });
+    pal.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-icon]"); if (!b) return;
+      const icon = b.dataset.icon;
+      // novo host no meio da área visível, um pouco deslocado se já houver outro ali
+      let x = Math.round(vb.x + vb.w / 2), y = Math.round(vb.y + vb.h / 2);
+      while (draft.nodes.some((n) => Math.abs(n.x - x) < 40 && Math.abs(n.y - y) < 40)) { x += 50; y += 30; }
+      const id = "h" + Date.now().toString(36) + (seq++);
+      draft.nodes.push({ id, x, y, icon, label: window.NOC_ICONS[icon][0].split(" /")[0] });
+      sel = { kind: "node", id }; dirty = true; pal.hidden = true; render();
+      side.querySelector('[data-f="label"]')?.select();
+    });
+    $("mpSave").onclick = save;
+    $("mpGen").onclick = () => { if (confirm("Refazer este mapa com o que a RB e os hosts monitoram hoje? O que foi mexido à mão neste mapa será perdido.")) $("mpGenForm").submit(); };
+    $("mpDel").onclick = () => { if (confirm(`Apagar o mapa "${$("mpName").value}"? Não dá para desfazer.`)) $("mpDelForm").submit(); };
+    document.addEventListener("keydown", (ev) => {
+      if (!editing) return;
+      if (ev.key === "Escape") { if (linkMode) setLinkMode(false); sel = null; render(); }
+      if ((ev.key === "Delete" || ev.key === "Backspace") && sel && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) {
+        side.querySelector(sel.kind === "node" ? "[data-del-node]" : "[data-del-link]")?.click();
+      }
+    });
+    window.addEventListener("beforeunload", (ev) => { if (editing && dirty) { ev.preventDefault(); ev.returnValue = ""; } });
+  }
+
+  async function save() {
+    const btn = $("mpSave");
+    const xs = draft.nodes.map((n) => n.x), ys = draft.nodes.map((n) => n.y);
+    draft.w = Math.max(600, Math.min(6000, Math.max(draft.w || 1600, ...xs.map((x) => x + 120))));
+    draft.h = Math.max(400, Math.min(6000, Math.max(draft.h || 900, ...ys.map((y) => y + 120))));
+    btn.disabled = true; btn.textContent = "Salvando…";
+    try {
+      const r = await fetch(CFG.save, {
+        method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-TOKEN": csrf },
+        body: JSON.stringify({ name: $("mpName").value.trim() || "Mapa", data: draft }),
+      });
+      if (!r.ok) throw new Error(r.status === 422 ? "confira o nome do mapa" : "erro " + r.status);
+      const j = await r.json();
+      map = { w: j.w, h: j.h, nodes: j.nodes, links: j.links };
+      const tab = document.querySelector(".mp-tabs a.on"); if (tab) tab.textContent = j.name;
+      document.title = document.title.replace(/^[^·]*·/, j.name + " ·");
+      setEditing(false);
+    } catch (e) {
+      btn.textContent = "Não salvou: " + e.message;
+      setTimeout(() => { btn.textContent = "Salvar"; }, 3500);
+      btn.disabled = false;
+      return;
+    }
+    btn.disabled = false; btn.textContent = "Salvar";
+  }
+
+  /* ---------- dados ---------- */
+
+  async function loadOverview() {
+    try {
+      const r = await fetch("/api/overview", { headers: { Accept: "application/json" } });
+      if (r.ok) ov = await r.json();
+    } catch (e) { /* tenta de novo no próximo ciclo */ }
+    const age = $("mpAge");
+    if (age) age.textContent = ov && ov.age != null ? `Atualizado há ${ov.age}s` : "";
+    if (!(editing && drag)) {
+      if (editing) renderNodesOnlyIfIdle(); else render();
+    }
+    setTimeout(loadOverview, ((ov && ov.poll_seconds) || 15) * 1000);
+  }
+  function renderNodesOnlyIfIdle() {
+    // na edição só atualiza as cores se ninguém está digitando no painel lateral
+    if (side.contains(document.activeElement)) return;
+    render();
+  }
+
+  (async function init() {
+    const r = await fetch(CFG.url, { headers: { Accept: "application/json" } });
+    const j = await r.json();
+    map = { w: j.w, h: j.h, nodes: j.nodes || [], links: j.links || [] };
+    fit();
+    render();
+    loadOverview();
+    let t = null;
+    new ResizeObserver(() => { clearTimeout(t); t = setTimeout(fit, 120); }).observe(stage);
+  })();
+})();

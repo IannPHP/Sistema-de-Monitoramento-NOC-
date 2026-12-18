@@ -6,6 +6,7 @@ use App\Http\Controllers\AlarmController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\MapController;
 use App\Http\Controllers\NocApiController;
 use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
@@ -19,6 +20,9 @@ Route::middleware(['auth', 'papel:admin,tecnico,visualizador'])->group(function 
     Route::get('alarmes', [AlarmController::class, 'index'])->name('alarms');
     Route::get('relatorios', [ReportController::class, 'index'])->name('reports');
     Route::get('relatorios/{tipo}.csv', [ReportController::class, 'csv'])->name('reports.csv');
+    Route::get('mapas', [MapController::class, 'index'])->name('maps');
+    Route::get('mapas/{map}', [MapController::class, 'show'])->name('maps.show')->whereNumber('map');
+    Route::get('api/mapas/{map}', [MapController::class, 'data'])->name('maps.data')->whereNumber('map');
 
     Route::prefix('api')->controller(NocApiController::class)->group(function () {
         Route::get('devices', 'devices');
@@ -34,6 +38,14 @@ Route::middleware(['auth', 'papel:admin,tecnico,visualizador'])->group(function 
 Route::post('api/layout', [NocApiController::class, 'saveLayout'])->middleware(['auth', 'papel:admin,tecnico', 'throttle:30,1']);
 Route::post('api/colors', [NocApiController::class, 'saveColor'])->middleware(['auth', 'papel:admin,tecnico', 'throttle:60,1']);
 Route::post('api/link-meta', [NocApiController::class, 'saveLinkMeta'])->middleware(['auth', 'papel:admin,tecnico', 'throttle:30,1']);
+
+// Mapas: criar, salvar, refazer e apagar (admin e técnico)
+Route::middleware(['auth', 'papel:admin,tecnico', 'throttle:60,1'])->group(function () {
+    Route::post('mapas', [MapController::class, 'store'])->name('maps.store');
+    Route::put('api/mapas/{map}', [MapController::class, 'save'])->name('maps.save')->whereNumber('map');
+    Route::post('mapas/{map}/gerar', [MapController::class, 'generate'])->name('maps.generate')->whereNumber('map');
+    Route::delete('mapas/{map}', [MapController::class, 'destroy'])->name('maps.destroy')->whereNumber('map');
+});
 
 Route::post('alarmes/{alarm}', [AlarmController::class, 'update'])->name('alarms.update')
     ->middleware(['auth', 'papel:admin,tecnico', 'throttle:60,1']);

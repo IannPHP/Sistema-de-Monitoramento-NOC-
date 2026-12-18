@@ -107,6 +107,40 @@ class MapasTest extends TestCase
         $this->assertSame('Saturado', $map->refresh()->data['legend'][0]['name']);
     }
 
+    public function test_hosts_do_pop_viram_equipamentos_da_rb(): void
+    {
+        $rb = Device::create(['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22,
+            'options' => ['equip_targets' => 'Deco Sala=10.1.1.3, Câmera=10.1.1.9']]);
+        $u = User::factory()->create(['role' => 'tecnico']);
+        $map = NetMap::create(['name' => 'POP', 'data' => ['w' => 1600, 'h' => 900, 'nodes' => [], 'links' => []]]);
+        $pop = fn (array $kids) => ['name' => 'POP', 'data' => ['nodes' => [
+            ['id' => 'p', 'x' => 10, 'y' => 10, 'icon' => 'predio', 'label' => 'POP Centro', 'kids' => $kids]]]];
+
+        $this->actingAs($u)->putJson('/api/mapas/'.$map->id, $pop([
+            ['label' => 'SW, Core=1', 'icon' => 'switch', 'ip' => '10.2.0.2', 'mon' => true],
+            ['label' => 'OLT', 'icon' => 'olt', 'ip' => '10.2.0.3', 'mon' => true],
+            ['label' => 'Câmera do POP', 'icon' => 'camera', 'ip' => '10.1.1.9', 'mon' => true], // já estava na RB
+            ['label' => 'Sem IP', 'icon' => 'onu', 'ip' => 'abc', 'mon' => true],
+            ['label' => '', 'ip' => ''],
+        ]))->assertOk();
+        $kids = $map->refresh()->data['nodes'][0]['kids'];
+        $this->assertCount(4, $kids);
+        $this->assertSame('SW  Core 1', $kids[0]['label']);
+        $this->assertArrayNotHasKey('mon', $kids[3]); // IP inválido não monitora
+        $opts = $rb->refresh()->options;
+        $this->assertSame('Deco Sala=10.1.1.3, Câmera=10.1.1.9, SW  Core 1=10.2.0.2, OLT=10.2.0.3', $opts['equip_targets']);
+        $this->assertSame(['10.2.0.2', '10.2.0.3'], $opts['map_equip']);
+        $this->assertSame('olt', $opts['item_icons']['e:10.2.0.3']);
+
+        // tirar do POP (ou desmarcar) tira da RB, mas não mexe no que já estava cadastrado à mão
+        $this->actingAs($u)->putJson('/api/mapas/'.$map->id, $pop([
+            ['label' => 'OLT Nova', 'icon' => 'olt', 'ip' => '10.2.0.3', 'mon' => true],
+        ]))->assertOk();
+        $this->assertSame('Deco Sala=10.1.1.3, Câmera=10.1.1.9, OLT Nova=10.2.0.3', $rb->refresh()->opt('equip_targets'));
+        $this->actingAs($u)->putJson('/api/mapas/'.$map->id, $pop([]))->assertOk();
+        $this->assertSame('Deco Sala=10.1.1.3, Câmera=10.1.1.9', $rb->refresh()->opt('equip_targets'));
+    }
+
     public function test_visualizador_nao_altera_mapas(): void
     {
         $v = User::factory()->create(['role' => 'visualizador']);

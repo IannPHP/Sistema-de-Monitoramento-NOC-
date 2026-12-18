@@ -70,7 +70,15 @@
   // up | down | cut (sem caminho até a RB por causa de um host que caiu) | unk
   function statuses(m) {
     const st = {};
-    m.nodes.forEach((n) => { const s = own(n); st[n.id] = s === true ? "up" : s === false ? "down" : "unk"; });
+    m.nodes.forEach((n) => {
+      let s = own(n);
+      // POP sem monitoramento próprio: no ar se algum host de dentro responde, caiu se todos caíram
+      if (s == null && (n.kids || []).length) {
+        const ks = n.kids.map((k) => kidState(k).st).filter((x) => x !== "unk");
+        if (ks.length) s = ks.includes("up");
+      }
+      st[n.id] = s === true ? "up" : s === false ? "down" : "unk";
+    });
     const root = m.nodes.find((n) => n.ref === "rb");
     if (!root) return st;
     const adj = {};
@@ -184,6 +192,24 @@
   const red = (id) => st[id] === "down" || st[id] === "cut";
   const linkCls = (l) => (red(l.a) || red(l.b) ? "down" : st[l.a] === "up" || st[l.b] === "up" ? "up" : "unk");
 
+  /* ---------- hosts dentro de um POP ---------- */
+  const POP_ICONS = ["predio", "torre"];
+  const isPop = (n) => POP_ICONS.includes(n.icon) || (n.kids || []).length > 0;
+  // situação de um host do POP pelo IP: equipamento que a RB pinga, ping da RB ou host monitorado
+  function kidState(k) {
+    const o = ov || {};
+    const by = (list, key) => (list || []).find((x) => String(x[key]) === String(k.ip));
+    const e = k.ip && by(o.equip, "target");
+    if (e) return { st: e.up ? "up" : "down", loss: e.loss, rtt: e.rtt };
+    const p = k.ip && by(o.rbping, "target");
+    if (p) return { st: p.loss != null ? (p.loss < 100 ? "up" : "down") : p.error ? "down" : "unk", loss: p.loss, rtt: p.rtt };
+    const h = k.ip && by(o.others, "host");
+    if (h) return { st: h.up === true ? "up" : h.up === false ? "down" : "unk" };
+    return { st: "unk" };
+  }
+  const kidText = (k, ks) => ks.st === "unk" ? (k.mon ? "Aguardando a 1ª coleta" : "Sem monitoramento")
+    : ks.st === "down" ? "Sem resposta" : `No ar${ks.rtt != null ? ` · ${Math.round(ks.rtt)} ms` : ""}${ks.loss ? ` · perda ${ks.loss}%` : ""}`;
+
   /* ---------- legenda de cores (estilo Zabbix): cada cor tem nome, significado e a condição que ela marca ---------- */
   // [código, nome no formulário, unidade do valor ("" = sem valor)]
   const CONDS = [["down", "Caiu (DOWN)", ""], ["sat", "Tráfego saturado (% da capacidade)", "%"], ["loss", "Perda de pacotes", "%"],
@@ -278,13 +304,6 @@
     return { color: base ? base.color : FALLBACK[status] || FALLBACK.unk, entry: base || null, sat };
   }
 
-  // velocidade da animação: mais tráfego, pacotes mais rápidos (0 a 1)
-  function intensity(mt) {
-    if (mt.bps == null) return 0.3;
-    const k = (Math.log10(Math.max(1, mt.bps)) - 4) / 5;
-    return Math.max(0.1, Math.min(1, mt.cap ? Math.max(k, mt.bps / mt.cap) : k));
-  }
-
   // distância de cada host até a RB: a animação do tráfego sai dela para as pontas
   function depths(m) {
     const root = m.nodes.find((n) => n.ref === "rb") || m.nodes[0];
@@ -317,15 +336,11 @@
       if (!a || !b) return;
       const { d, mid, P } = geom(l), cls = linkCls(l);
       const on = sel && sel.kind === "link" && sel.id === l.id;
-      // sentido da animação: do host mais perto da RB para o mais longe
-      const rev = (depth[l.a] ?? 99) > (depth[l.b] ?? 99);
       const mt = linkMetrics(l), pk = pick("links", cls, mt, l.color);
       linkPick[l.id] = { ...pk, mt };
-      // tráfego passando: tubo com brilho, pacotes correndo e um pulso que percorre a linha toda (mais tráfego = mais rápido)
-      const ki = intensity(mt);
-      L += `<g class="mp-link ${cls}${on ? " sel" : ""}${rev ? " rev" : ""}" data-link="${esc(l.id)}" data-k="${ki.toFixed(2)}" style="--c:${pk.color};--fd:${(1.5 - 1.1 * ki).toFixed(2)}s">`
-        + `<path class="hit" d="${d}"/>` + (cls === "up" ? `<path class="pipe" d="${d}"/>` : "") + `<path class="ln" d="${d}"/>`
-        + (cls === "up" ? `<path class="flow" d="${d}"/><path class="comet" pathLength="100" d="${d}"/>` : "");
+      // linha UP é uma linha normal (sem animação); a que caiu pisca
+      L += `<g class="mp-link ${cls}${on ? " sel" : ""}" data-link="${esc(l.id)}" style="--c:${pk.color}">`
+        + `<path class="hit" d="${d}"/><path class="ln" d="${d}"/>`;
       const off = l.bo || [0, 0];
       const mx = mid[0] + off[0], my = mid[1] + off[1];
       if (l.traffic) {
@@ -358,14 +373,6 @@
       }
     });
     $("gL").innerHTML = L; $("gB").innerHTML = B; $("gH").innerHTML = H;
-    // o pulso anda em px/s (linha longa demora mais) e cada linha começa num ponto diferente
-    $("gL").querySelectorAll(".mp-link .comet").forEach((c, i) => {
-      let len = 300;
-      try { len = c.parentNode.querySelector(".ln").getTotalLength() || len; } catch (e) { /* sem layout ainda */ }
-      const dur = Math.max(0.8, len / (140 + 520 * Number(c.parentNode.dataset.k || 0.3)));
-      c.style.animationDuration = dur.toFixed(2) + "s";
-      c.style.animationDelay = (-((i * 0.61) % 1) * dur).toFixed(2) + "s";
-    });
     // largura automática: ajusta ao texto de verdade
     $("gB").querySelectorAll(".mp-box:not(.fixed)").forEach((g) => {
       const texts = [...g.querySelectorAll("text")];
@@ -378,6 +385,16 @@
       texts.forEach((t) => t.setAttribute("x", nw / 2));
       if (mm) g.setAttribute("transform", `translate(${Number(mm[1]) + (old - nw) / 2} ${mm[2]})`);
     });
+  }
+
+  // selo no canto do POP: quantos hosts de dentro estão no ar (vermelho se algum caiu)
+  function popBadge(n, sz) {
+    const kids = n.kids || [];
+    if (!kids.length) return "";
+    const sts = kids.map((k) => kidState(k).st), down = sts.filter((x) => x === "down").length, up = sts.filter((x) => x === "up").length;
+    const t = down ? `${down} ↓` : `${up}/${kids.length}`;
+    const w = t.length * 7 + 12;
+    return `<g class="mp-badge${down ? " bad" : ""}" transform="translate(${sz / 2 - 4} ${-sz / 2 + 2})"><rect x="${-w / 2}" y="-10" width="${w}" height="20" rx="10"/><text text-anchor="middle" y="4">${t}</text></g>`;
   }
 
   const S = 58; // lado do quadrado de cada host
@@ -405,6 +422,7 @@
         + `<g class="ico">${iconSvg(n.icon, root ? 32 : 28)}</g>`
         + `<text class="nl" y="${sz / 2 + 20}" text-anchor="middle">${esc(n.label || "")}</text>`
         + (sub ? `<text class="ns" y="${sz / 2 + 36}" text-anchor="middle">${esc(sub)}</text>` : "")
+        + popBadge(n, sz)
         + "</g>";
     });
     svg.innerHTML = `<defs><radialGradient id="mpGlow"><stop offset="0" stop-color="${rootColor}" stop-opacity=".45"/><stop offset="1" stop-color="${rootColor}" stop-opacity="0"/></radialGradient></defs>`
@@ -412,6 +430,7 @@
     drawLinks();
     $("mpEmpty").hidden = m.nodes.length > 0;
     renderKey();
+    renderPop();
     if (keepSide) return;
     if (sel) renderSide(); else side.hidden = true;
   }
@@ -479,13 +498,36 @@
     return `<div class="mp-colf"><span>Cor quando no ar</span><div class="mp-sw">
       <button type="button" class="auto${obj.color ? "" : " on"}" data-color="">Automática</button>${sw}
       <input type="color" data-f="color" value="${obj.color || "#4fb8f5"}" title="Outra cor"></div>
-      <small>As cores de alerta da legenda (caiu, perda, latência, saturação) passam por cima desta.</small></div>`;
+      <small>As cores de alerta (abaixo) passam por cima desta.</small></div>${alertColors(obj.a ? "links" : "hosts")}`;
+  }
+  // cores de alerta da legenda, editáveis aqui mesmo (valem para o mapa todo)
+  function alertColors(kind) {
+    const rows = legend().map((e, i) => [e, i]).filter(([e]) => ALERT.has(e.cond) && (e.on === "all" || e.on === kind));
+    if (!rows.length) return "";
+    return `<div class="mp-colf"><span>Cores de alerta <small>(valem para o mapa todo)</small></span><div class="mp-ac">`
+      + rows.map(([e, i]) => `<label title="${esc(condText(e))}"><input type="color" data-lgc="${i}" value="${e.color}"><span>${esc(e.name)}</span></label>`).join("")
+      + `</div></div>`;
+  }
+
+  // hosts de dentro do POP: nome, ícone, IP e "monitorar" (a RB pinga e alarma quando cai)
+  function kidsEditor(n) {
+    const kids = n.kids || [];
+    const icons = (cur) => Object.entries(window.NOC_ICONS).map(([k, v]) => `<option value="${k}"${k === cur ? " selected" : ""}>${esc(v[0])}</option>`).join("");
+    return `<fieldset class="mp-kids"><legend>Hosts dentro do POP (${kids.length})</legend>
+      ${kids.map((k, i) => { const ks = kidState(k); return `<div class="mp-kid" data-k="${i}">
+        <div class="mp-kid-h"><span class="kico ${ks.st}">${window.nocIcon(k.icon, "eqico")}</span><input data-kf="label" maxlength="40" value="${esc(k.label || "")}" placeholder="Nome (ex.: SW Core)"><button type="button" class="del" data-kid-del title="Tirar do POP">×</button></div>
+        <div class="mp-kid-r"><select data-kf="icon">${icons(k.icon)}</select><input data-kf="ip" maxlength="80" value="${esc(k.ip || "")}" placeholder="IP"></div>
+        <label class="ck"><input type="checkbox" data-kf="mon"${k.mon ? " checked" : ""}> Monitorar e alarmar <small class="st ${ks.st}">${esc(kidText(k, ks))}</small></label>
+      </div>`; }).join("")}
+      ${kids.length < 40 ? `<button type="button" class="btn sec sm" data-kid-add>+ Host no POP</button>` : ""}
+      <p class="mp-muted">"Monitorar" coloca o IP nos equipamentos da RB: ela pinga a cada coleta, aparece no painel e o alarme sai em Alarmes quando ele cai. Vale ao salvar o mapa.</p>
+    </fieldset>`;
   }
 
   function legendSide() {
     const L = draft.legend;
     side.hidden = false;
-    side.innerHTML = `<div class="mp-sh"><b>Legenda de cores</b><button type="button" class="x" data-close>×</button></div>
+    side.innerHTML = `<div class="mp-sh" title="Arraste para mover"><b>Legenda de cores</b><button type="button" class="x" data-close>×</button></div>
       <p class="mp-muted">Cada cor tem um nome, o significado e o que ela marca. A linha ou o host fica com a primeira cor de alerta, de cima para baixo, que bater.</p>
       ${L.map((e, i) => { const u = condOf(e.cond)[2]; return `<div class="mp-lg" data-i="${i}">
         <div class="mp-lg-h"><input type="color" data-lg="color" value="${e.color}" title="Cor"><input data-lg="name" maxlength="40" value="${esc(e.name)}" placeholder="Nome">
@@ -498,10 +540,68 @@
       <p class="mp-muted">Saturação usa a capacidade da linha (campo na ligação, a velocidade SPEED ou a do link). Perda e latência vêm do ping que a RB ou o host já fazem. <a href="#" data-lg-reset>Voltar para a legenda padrão</a></p>`;
   }
 
+  // submenu do POP (fora da edição): lista dos hosts de dentro com a situação de cada um
+  let popOpen = null;
+  function renderPop() {
+    const el = $("mpPop");
+    if (!el) return;
+    const n = popOpen && nodeById(popOpen);
+    if (!n || editing) { el.hidden = true; popOpen = null; return; }
+    const kids = n.kids || [];
+    const s = st[n.id];
+    el.hidden = false;
+    el.innerHTML = `<div class="mp-sh" data-drag><span class="mp-ico ${s}">${window.nocIcon(n.icon, "eqico")}</span><b>${esc(n.label || "POP")}</b><button type="button" class="x" data-pop-close>×</button></div>
+      <div class="mp-st ${s}">${{ up: "No ar", down: "Caiu", cut: "Sem caminho (caiu antes)", unk: "Sem monitoramento" }[s]}</div>
+      ${kids.length ? `<ul class="mp-poplist">${kids.map((k) => { const ks = kidState(k); return `<li class="${ks.st}"><span class="kico">${window.nocIcon(k.icon, "eqico")}</span><span class="t"><b>${esc(k.label)}</b><small>${esc(k.ip || "sem IP")}</small></span><span class="v">${esc(kidText(k, ks))}</span></li>`; }).join("")}</ul>`
+        : `<p class="mp-muted">Nenhum host dentro deste POP ainda.${CFG.canEdit ? " Em ✎ Editar mapa, clique no POP e use “+ Host no POP”." : ""}</p>`}`;
+    if (!el.dataset.moved) {
+      // abre ao lado do POP
+      const box = stage.getBoundingClientRect(), m = svg.getScreenCTM();
+      const x = n.x * m.a + m.e - box.left, y = n.y * m.d + m.f - box.top;
+      const w = el.offsetWidth, h = el.offsetHeight;
+      el.style.left = Math.max(8, Math.min(box.width - w - 8, x + 48)) + "px";
+      el.style.top = Math.max(8, Math.min(box.height - h - 8, y - 40)) + "px";
+    }
+  }
+  $("mpPop")?.addEventListener("click", (ev) => { if (ev.target.closest("[data-pop-close]")) { popOpen = null; renderPop(); } });
+
+  // painel lateral e submenu flutuantes: arrastar pelo título para qualquer lugar do mapa (no computador)
+  function floating(el, key) {
+    if (!el) return;
+    const wrap = el.parentElement;
+    const place = (x, y) => {
+      const W = wrap.clientWidth, H = wrap.clientHeight;
+      x = Math.max(0, Math.min(W - el.offsetWidth, x)); y = Math.max(0, Math.min(H - Math.min(el.offsetHeight, 60), y));
+      el.style.left = x + "px"; el.style.top = y + "px"; el.style.right = "auto";
+      return [x, y];
+    };
+    if (key) {
+      try { const p = JSON.parse(localStorage.getItem(key) || "null"); if (p && window.innerWidth > 760) { el.dataset.moved = "1"; requestAnimationFrame(() => place(p[0], p[1])); } } catch (e) { /* posição salva inválida */ }
+    }
+    el.addEventListener("pointerdown", (ev) => {
+      if (window.innerWidth <= 760 || !ev.target.closest(".mp-sh") || ev.target.closest("button, input, select")) return;
+      ev.preventDefault();
+      const r = el.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+      const ox = ev.clientX - r.left, oy = ev.clientY - r.top;
+      el.classList.add("dragging");
+      const mv = (e) => { const p = place(e.clientX - w.left - ox, e.clientY - w.top - oy); el.dataset.moved = "1"; if (key) localStorage.setItem(key, JSON.stringify(p)); };
+      const up = () => { el.classList.remove("dragging"); window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+    });
+    el.addEventListener("dblclick", (ev) => {
+      // duplo clique no título volta para o canto
+      if (!ev.target.closest(".mp-sh") || ev.target.closest("button")) return;
+      delete el.dataset.moved; el.style.left = el.style.top = el.style.right = ""; if (key) localStorage.removeItem(key);
+      if (el.id === "mpPop") renderPop();
+    });
+  }
+  floating(side, "nocMapSide");
+  floating($("mpPop"), null);
+
   function renderSide() {
     const m = cur();
     const st = statuses(m);
-    side.classList.toggle("wide", sel.kind === "legend");
+    side.classList.toggle("wide", sel.kind === "legend" || (editing && sel.kind === "node" && !!nodeById(sel.id) && isPop(nodeById(sel.id))));
     if (sel.kind === "legend") { if (editing) legendSide(); else { sel = null; side.hidden = true; } return; }
     if (sel.kind === "link") {
       const l = m.links.find((x) => x.id === sel.id);
@@ -509,7 +609,7 @@
       const a = nodeById(l.a), b = nodeById(l.b);
       side.hidden = false;
       const t = l.traffic ? traffic(l.traffic) || {} : null;
-      side.innerHTML = `<div class="mp-sh"><b>Ligação</b><button type="button" class="x" data-close>×</button></div>
+      side.innerHTML = `<div class="mp-sh" title="Arraste para mover"><b>Ligação</b><button type="button" class="x" data-close>×</button></div>
         <p class="mp-muted">${esc(a?.label || "?")} ⟷ ${esc(b?.label || "?")}</p>
         ${colorInfo(linkPick[l.id])}
         ${t && !editing ? `<div class="mp-kv"><span>TX</span><b>${fmtBps(t.tx)}</b></div><div class="mp-kv"><span>RX</span><b>${fmtBps(t.rx)}</b></div>
@@ -538,7 +638,7 @@
     const label = { up: "No ar", down: "Caiu", cut: "Sem caminho (caiu antes)", unk: "Sem monitoramento" }[s];
     side.hidden = false;
     if (!editing) {
-      side.innerHTML = `<div class="mp-sh"><span class="mp-ico ${s}">${window.nocIcon(n.icon, "eqico")}</span><b>${esc(n.label || "Host")}</b><button type="button" class="x" data-close>×</button></div>
+      side.innerHTML = `<div class="mp-sh" title="Arraste para mover"><span class="mp-ico ${s}">${window.nocIcon(n.icon, "eqico")}</span><b>${esc(n.label || "Host")}</b><button type="button" class="x" data-close>×</button></div>
         <div class="mp-st ${s}">${label}</div>
         ${colorInfo(nodePick[n.id])}
         ${n.ip ? `<div class="mp-kv"><span>IP</span><b>${esc(n.ip)}</b></div>` : ""}
@@ -547,13 +647,14 @@
       return;
     }
     const icons = Object.entries(window.NOC_ICONS).map(([k, v]) => `<option value="${k}"${k === n.icon ? " selected" : ""}>${esc(v[0])}</option>`).join("");
-    side.innerHTML = `<div class="mp-sh"><span class="mp-ico ${s}">${window.nocIcon(n.icon, "eqico")}</span><b>Host</b><button type="button" class="x" data-close>×</button></div>
+    side.innerHTML = `<div class="mp-sh" title="Arraste para mover"><span class="mp-ico ${s}">${window.nocIcon(n.icon, "eqico")}</span><b>Host</b><button type="button" class="x" data-close>×</button></div>
       <div class="mp-st ${s}">${label}</div>
       <label>Nome<input data-f="label" maxlength="40" value="${esc(n.label || "")}"></label>
       <label>Ícone<select data-f="icon">${icons}</select></label>
       <label>Monitorado por<select data-f="ref">${refOptions(n.ref)}</select></label>
       <label>IP<input data-f="ip" maxlength="80" value="${esc(n.ip || "")}" placeholder="Ex.: 10.0.0.2"></label>
       <label>Porta<input data-f="port" maxlength="60" value="${esc(n.port || "")}" placeholder="Ex.: ether5"></label>
+      ${isPop(n) ? kidsEditor(n) : ""}
       ${colorField(n)}
       <p class="mp-muted">Fica vermelho quando o que está em "Monitorado por" cai. Sem escolha, o mapa procura o IP ou a porta entre o que a RB e os hosts já acompanham.</p>
       <div class="mp-row">
@@ -563,6 +664,19 @@
   }
 
   side.addEventListener("input", (ev) => {
+    if (ev.target.dataset.lgc != null && editing) {
+      const e = draft.legend[Number(ev.target.dataset.lgc)];
+      if (e) { e.color = ev.target.value; dirty = true; renderNodesOnly(); }
+      return;
+    }
+    const kf = ev.target.dataset.kf;
+    if (kf && editing && sel && sel.kind === "node") {
+      const n = nodeById(sel.id), k = n && (n.kids || [])[Number(ev.target.closest("[data-k]").dataset.k)];
+      if (!k) return;
+      if (kf === "mon") k.mon = ev.target.checked; else k[kf] = kf === "label" ? ev.target.value.replace(/[,=]/g, " ") : ev.target.value;
+      if (kf === "icon") { const ic = ev.target.closest(".mp-kid").querySelector(".kico"); if (ic) ic.innerHTML = window.nocIcon(k.icon, "eqico"); }
+      dirty = true; renderNodesOnly(); return;
+    }
     const lg = ev.target.dataset.lg;
     if (lg && editing) {
       const e = draft.legend[Number(ev.target.closest("[data-i]").dataset.i)];
@@ -628,6 +742,19 @@
         if (confirm("Trocar a legenda deste mapa pela padrão?")) { draft.legend = JSON.parse(JSON.stringify(DEF_LEGEND)); dirty = true; render(); }
         return;
       }
+    }
+    if (editing && sel && sel.kind === "node" && (ev.target.closest("[data-kid-add]") || ev.target.closest("[data-kid-del]"))) {
+      const n = nodeById(sel.id);
+      n.kids = n.kids || [];
+      if (ev.target.closest("[data-kid-add]")) {
+        n.kids.push({ id: "k" + Date.now().toString(36) + (seq++), label: "", icon: "switch", ip: "", mon: true });
+        dirty = true; render(); const all = side.querySelectorAll(".mp-kid [data-kf=label]"); all[all.length - 1]?.focus();
+      } else {
+        n.kids.splice(Number(ev.target.closest("[data-k]").dataset.k), 1);
+        if (!n.kids.length) delete n.kids;
+        dirty = true; render();
+      }
+      return;
     }
     const sw = ev.target.closest("[data-color]");
     if (sw && editing && sel) {
@@ -758,9 +885,17 @@
     if (pinch) { if (touches.size < 2) pinch = null; return; }
     if (!drag) return;
     const d = drag; drag = null;
-    if (d.kind === "node" && !d.moved) { sel = { kind: "node", id: d.id }; render(); }
+    if (d.kind === "node" && !d.moved) {
+      const n = nodeById(d.id);
+      if (!editing && n && isPop(n)) {
+        sel = null; popOpen = popOpen === n.id ? null : n.id;
+        if ($("mpPop")) delete $("mpPop").dataset.moved;
+        render(); return;
+      }
+      sel = { kind: "node", id: d.id }; render();
+    }
     else if (d.kind === "node" || d.kind === "bend" || d.kind === "box") render();
-    else if (d.kind === "pan" && !d.moved && sel) { sel = null; render(); }
+    else if (d.kind === "pan" && !d.moved && (sel || popOpen)) { sel = null; popOpen = null; render(); }
   };
   svg.addEventListener("pointerup", endDrag);
   svg.addEventListener("dblclick", (ev) => {
@@ -864,6 +999,7 @@
       });
       if (!r.ok) throw new Error(r.status === 422 ? "confira o nome do mapa" : "erro " + r.status);
       const j = await r.json();
+      if (j.warn) alert(j.warn);
       map = { w: j.w, h: j.h, nodes: j.nodes, links: j.links, legend: j.legend || JSON.parse(JSON.stringify(DEF_LEGEND)) };
       const tab = document.querySelector(".mp-tabs a.on"); if (tab) tab.textContent = j.name;
       document.title = document.title.replace(/^[^·]*·/, j.name + " ·");

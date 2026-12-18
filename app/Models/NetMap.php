@@ -26,6 +26,9 @@ class NetMap extends Model
 
     public const LEGEND_MAX = 20;
 
+    /** Hosts dentro de um POP (lista que abre ao clicar no POP). */
+    public const KIDS_MAX = 40;
+
     /** Condições da legenda: down/up/unk pela situação; sat (% da capacidade), loss (%), lat (ms) e bps (Mbps) pelo valor; none = só cor. */
     public const CONDS = ['none', 'down', 'up', 'unk', 'sat', 'loss', 'lat', 'bps'];
 
@@ -65,6 +68,90 @@ class NetMap extends Model
         return array_values($out);
     }
 
+    /** Hosts do POP: nome, ícone, IP e se a RB pinga e alarma (mon). Nome sem vírgula nem "=" (vai para a lista de equipamentos da RB). */
+    private static function cleanKids(mixed $raw, \Closure $txt): array
+    {
+        $out = [];
+        foreach (array_slice(is_array($raw) ? array_values($raw) : [], 0, self::KIDS_MAX) as $i => $k) {
+            if (! is_array($k)) {
+                continue;
+            }
+            $label = trim(str_replace([',', '='], ' ', $txt($k['label'] ?? '', 40)));
+            $ip = $txt($k['ip'] ?? '', 80);
+            if ($label === '' && $ip === '') {
+                continue;
+            }
+            $id = preg_match('/^[A-Za-z0-9_\-]{1,40}$/', (string) ($k['id'] ?? '')) ? (string) $k['id'] : 'k'.$i;
+            $out[] = array_filter(['id' => $id, 'label' => $label ?: $ip,
+                'icon' => in_array($k['icon'] ?? null, Device::ICONS, true) ? $k['icon'] : 'roteador',
+                'ip' => $ip, 'mon' => ! empty($k['mon']) && filter_var($ip, FILTER_VALIDATE_IP) ? true : ''], fn ($v) => $v !== '');
+        }
+
+        return $out;
+    }
+
+    /**
+     * Hosts de POP marcados para monitorar viram equipamentos da RB (ping a cada coleta, quadro no painel e alarme
+     * rb_equip_down). O que o mapa pôs fica em map_equip: sai da lista quando o host sai do POP ou é desmarcado.
+     * Devolve um aviso quando a lista da RB está cheia.
+     */
+    public static function syncEquip(): ?string
+    {
+        $rb = Device::where('type', 'mikrotik')->where('active', true)->orderBy('id')->first();
+        if (! $rb) {
+            return null;
+        }
+        $want = [];
+        $icons = [];
+        foreach (self::all() as $m) {
+            foreach ($m->data['nodes'] ?? [] as $n) {
+                foreach ($n['kids'] ?? [] as $k) {
+                    if (! empty($k['mon']) && ! isset($want[$k['ip']])) {
+                        $want[$k['ip']] = $k['label'];
+                        $icons[$k['ip']] = $k['icon'] ?? 'roteador';
+                    }
+                }
+            }
+        }
+        $owned = (array) $rb->opt('map_equip', []);
+        $list = array_values(array_filter(Device::labeled((string) $rb->opt('equip_targets', '')),
+            fn ($e) => ! (in_array($e[1], $owned, true) && ! isset($want[$e[1]]))));
+        $have = array_flip(array_column($list, 1));
+        $newOwned = [];
+        $full = 0;
+        foreach ($want as $ip => $label) {
+            if (isset($have[$ip])) {
+                if (in_array($ip, $owned, true)) {
+                    $list[$have[$ip]][0] = $label;
+                    $newOwned[] = $ip;
+                }
+
+                continue;
+            }
+            if (count($list) >= Device::EQUIP_MAX) {
+                $full++;
+
+                continue;
+            }
+            $list[] = [$label, $ip];
+            $newOwned[] = $ip;
+        }
+        $opts = $rb->options ?: [];
+        $item = (array) ($opts['item_icons'] ?? []);
+        foreach ($newOwned as $ip) {
+            $item['e:'.$ip] = $icons[$ip];
+        }
+        $opts['equip_targets'] = implode(', ', array_map(fn ($e) => $e[0] === $e[1] ? $e[1] : $e[0].'='.$e[1], $list));
+        $opts['map_equip'] = $newOwned;
+        $opts['item_icons'] = $item;
+        if ($opts != ($rb->options ?: [])) {
+            $rb->options = $opts;
+            $rb->save();
+        }
+
+        return $full ? "A lista de equipamentos da RB está cheia (máximo ".Device::EQUIP_MAX."): {$full} host(s) do POP ficaram sem monitoramento." : null;
+    }
+
     private static function color(mixed $c): ?string
     {
         return is_string($c) && preg_match('/^#[0-9a-fA-F]{6}$/', $c) ? strtolower($c) : null;
@@ -96,7 +183,8 @@ class NetMap extends Model
                 'ip' => $txt($n['ip'] ?? '', 80),
                 'port' => $txt($n['port'] ?? '', 60),
                 'color' => self::color($n['color'] ?? null) ?? '',
-            ], fn ($v) => $v !== '');
+                'kids' => self::cleanKids($n['kids'] ?? null, $txt),
+            ], fn ($v) => $v !== '' && $v !== []);
         }
         $links = [];
         $seen = [];

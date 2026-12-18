@@ -40,8 +40,10 @@ class MapController extends Controller
     {
         $request->validate(['name' => 'required|string|max:60', 'data' => 'required|array']);
         $map->update(['name' => trim($request->input('name')), 'data' => NetMap::clean($request->input('data'))]);
+        // hosts dos POPs marcados para monitorar entram (ou saem) da lista de equipamentos da RB
+        $warn = NetMap::syncEquip();
 
-        return $this->data($map);
+        return $this->data($map) + ($warn ? ['warn' => $warn] : []);
     }
 
     public function store(Request $request)
@@ -60,6 +62,7 @@ class MapController extends Controller
     {
         // refaz hosts e linhas, mas a legenda de cores fica
         $map->update(['data' => ['legend' => NetMap::cleanLegend($map->data['legend'] ?? null)] + $this->build()]);
+        NetMap::syncEquip();
 
         return redirect()->route('maps.show', $map)->with('ok', 'Mapa refeito a partir da RB.');
     }
@@ -67,6 +70,7 @@ class MapController extends Controller
     public function destroy(NetMap $map)
     {
         $map->delete();
+        NetMap::syncEquip();
 
         return redirect()->route('maps');
     }

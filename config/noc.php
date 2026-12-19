@@ -62,4 +62,11 @@ return [
         'telegram_token' => env('TELEGRAM_BOT_TOKEN'),
         'telegram_chat_id' => env('TELEGRAM_CHAT_ID'),
     ],
+
+    // WhatsApp pelo WAHA da VPS (o mesmo do CODEXBOX Cloud), na rede docker "codexbox-chat"
+    'chat' => [
+        'waha_url' => env('WAHA_URL', 'http://waha:3000'),
+        'waha_key' => env('WAHA_API_KEY'),
+        'waha_session' => env('WAHA_SESSION', 'default'),
+    ],
 ];

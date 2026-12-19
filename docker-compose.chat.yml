@@ -1,0 +1,13 @@
+# WhatsApp nos alarmes: liga o painel na rede "codexbox-chat", onde está o WAHA da VPS
+# (o mesmo do CODEXBOX Cloud). Usado só na VPS: no .env coloque
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.chat.yml
+#   WAHA_API_KEY=<a mesma chave de /opt/waha/.env>
+services:
+  app:
+    networks: [default, codexbox-chat]
+  coletor:
+    networks: [default, codexbox-chat]
+
+networks:
+  codexbox-chat:
+    external: true

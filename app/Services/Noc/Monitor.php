@@ -3,7 +3,6 @@
 namespace App\Services\Noc;
 
 use App\Models\Device;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -30,19 +29,8 @@ class Monitor
         Store::addEvent($level, $source, $message);
         Notifier::alarm($level, $category, $source, $message, $details);
         Log::info("[{$level}] {$source}: {$message}");
-        $a = config('noc.alerts');
-        // queda de cada cliente PPPoE fica só na tela de alarmes e no e-mail de quem escolheu esse aviso
-        if ($a['telegram_token'] && $a['telegram_chat_id'] && $level !== 'info' && $category !== 'pppoe_cliente') {
-            $icon = ['desastre' => '🔴', 'critico' => '🟠', 'atencao' => '🟡', 'ok' => '🟢'][$level] ?? '';
-            try {
-                Http::timeout(10)->asForm()->post("https://api.telegram.org/bot{$a['telegram_token']}/sendMessage", [
-                    'chat_id' => $a['telegram_chat_id'],
-                    'text' => "{$icon} ".config('noc.client_name')." · {$source}\n{$message}",
-                ]);
-            } catch (Throwable $e) {
-                Log::warning('Falha ao enviar alerta no Telegram: '.$e->getMessage());
-            }
-        }
+        // WhatsApp e Telegram (Administração → Notificações). Queda de cada cliente PPPoE só vai se ligada lá.
+        Chat::alarm($level, $category, $source, $message);
     }
 
     /**

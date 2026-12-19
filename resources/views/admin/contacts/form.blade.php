@@ -13,7 +13,7 @@
       <div class="field"><label for="name">Nome</label><input id="name" name="name" required value="{{ old('name', $contact->name) }}"></div>
       <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" value="{{ old('email', $contact->email) }}" placeholder="nome@empresa.com"></div>
       <div class="field"><label for="phone">Telefone <span class="hint">opcional</span></label><input id="phone" name="phone" value="{{ old('phone', $contact->phone) }}" placeholder="11 91234-5678">
-        <small>Guardado para WhatsApp/SMS (ainda não enviados).</small></div>
+        <small>Recebe no WhatsApp se "WhatsApp no privado" estiver ligado em Notificações.</small></div>
     </div>
   </section>
   <section class="fs">

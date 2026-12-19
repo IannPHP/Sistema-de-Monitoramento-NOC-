@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AlarmRuleController;
+use App\Http\Controllers\Admin\ChatController;
 use App\Http\Controllers\Admin\ContactController;
 use App\Http\Controllers\AlarmController;
 use App\Http\Controllers\Admin\DeviceController;
@@ -67,6 +68,9 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
         Route::post('regras-de-alarme/padrao', [AlarmRuleController::class, 'reset'])->name('rules.reset');
 
         Route::get('notificacoes', [ContactController::class, 'index'])->name('contacts.index');
+        Route::get('notificacoes/chat', [ChatController::class, 'state'])->name('chat.state');
+        Route::post('notificacoes/chat', [ChatController::class, 'save'])->name('chat.save');
+        Route::post('notificacoes/chat/teste', [ChatController::class, 'test'])->name('chat.test')->middleware('throttle:6,1');
         Route::get('notificacoes/nova', [ContactController::class, 'create'])->name('contacts.create');
         Route::post('notificacoes', [ContactController::class, 'store'])->name('contacts.store');
         Route::get('notificacoes/{contact}/editar', [ContactController::class, 'edit'])->name('contacts.edit');

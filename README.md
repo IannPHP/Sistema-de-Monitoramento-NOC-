@@ -8,7 +8,7 @@ O que ele mostra:
 - **Link (porta 1 / ether1 da RB)**: no ar ou caído, download e upload em tempo real, % da capacidade, pico do dia, consumo do dia e dos últimos 30 dias.
 - **PPPoE**: quantos clientes estão online, gráfico ao longo do tempo, lista com IP, MAC, tempo conectado, consumo agora e no dia.
 - **OLT Hioso**: ping, ONUs online/offline por PON, sinal óptico de cada ONU (piores primeiro), temperatura e tráfego.
-- **Alertas**: queda do link, queda em massa de PPPoE, link acima de 90%, OLT sem ping, PON inteira sem ONU (rompimento de fibra), ONU com sinal fraco. Opcional: aviso no Telegram.
+- **Alertas**: queda do link, queda em massa de PPPoE, link acima de 90%, OLT sem ping, PON inteira sem ONU (rompimento de fibra), ONU com sinal fraco. Opcional: aviso no WhatsApp (grupo e privado) e no Telegram.
 
 Como coleta:
 
@@ -272,3 +272,17 @@ docker compose exec app php artisan noc:rb "RB Casa" --host=<ip> --porta=22 --wa
 `docs/previa/` tem os dados simulados (`mock.js`) e o script `montar-previa.py`, que gera um HTML único do painel para mostrar ao cliente sem precisar de servidor.
 
 Feito por **CODEXBOX** · monitoramento 24h.
+
+## Alarmes no WhatsApp e no Telegram (VPS)
+
+O WhatsApp usa o mesmo WAHA do CODEXBOX Cloud (`/opt/waha`), então o número é conectado uma vez só, pelo QR code do Cloud.
+
+1. No WAHA, a rede `codexbox-chat` precisa existir (vem no `docker-compose.yml` de `extras/waha` do CODEXBOX Cloud).
+2. No `.env` de cada painel (`/opt/noc-dw`, `/opt/noc-melazzi`), acrescente:
+   ```
+   COMPOSE_FILE=docker-compose.yml:docker-compose.chat.yml
+   WAHA_API_KEY=<a mesma chave de /opt/waha/.env>
+   TELEGRAM_BOT_TOKEN=<token do bot, se quiser Telegram>
+   ```
+3. `git pull && docker compose up -d --build`
+4. Em Administração → Notificações → WhatsApp e Telegram: escolha o grupo, salve e mande a mensagem de teste.

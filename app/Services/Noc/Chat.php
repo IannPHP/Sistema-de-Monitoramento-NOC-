@@ -60,7 +60,7 @@ class Chat
             $b($source),
             $t($message),
             '',
-            '🕒 '.now()->setTimezone(config('app.timezone'))->format('d/m H:i'),
+            '🕒 '.now()->setTimezone(config('noc.timezone'))->format('d/m H:i'),
         ];
         if (config('app.url')) {
             $lines[] = '🔗 '.rtrim(config('app.url'), '/').'/alarmes';
@@ -119,7 +119,7 @@ class Chat
             }
             foreach (array_unique($targets) as $chat) {
                 try {
-                    $r = self::waha()->post('/api/sendText', ['session' => config('noc.chat.waha_session'), 'chatId' => $chat, 'text' => $plain]);
+                    $r = self::waha()->post('/api/sendText', ['session' => config('noc.chat.waha_session'), 'chatId' => $chat, 'text' => $plain, 'linkPreview' => true, 'linkPreviewHighQuality' => true]);
                     $r->successful() ? $sent[] = 'WhatsApp '.explode('@', $chat)[0] : $errors[] = 'WhatsApp: '.mb_substr($r->json('message') ?: 'HTTP '.$r->status(), 0, 120);
                 } catch (Throwable $e) {
                     $errors[] = 'WhatsApp: não achei o WAHA em '.config('noc.chat.waha_url');

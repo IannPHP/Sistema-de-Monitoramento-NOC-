@@ -12,6 +12,14 @@ services:
       - "${NOC_HTTP_PORT:-8081}:80"
     volumes:
       - noc-data:/app/database/data
+    # o teste de saúde padrão da imagem FrankenPHP olha a porta 2019, que o php-server não abre
+    # (o container aparecia como "unhealthy" mesmo funcionando)
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
     restart: unless-stopped
 
   coletor:

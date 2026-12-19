@@ -34,6 +34,8 @@ class AlarmRule extends Model
         'rb_porta_caiu' => ['Porta da RB caiu', 'RB MikroTik', 'critico', 'Uma porta da lista "Portas acompanhadas" da RB (ex.: a do DVR ou do switch) ficou sem link.'],
         'rb_sem_resposta' => ['RB sem resposta', 'RB MikroTik', 'desastre', 'O painel não conseguiu entrar na RB por SSH (2 tentativas na mesma coleta; de fora, costuma ser queda do link).'],
         'rb_reiniciou' => ['RB reiniciou', 'RB MikroTik', 'critico', 'A RB foi reiniciada ou ficou sem energia: abre quando ela volta ligada há menos de 10 min e fecha sozinho depois disso. Pega também o reinício rápido, que acontece entre duas coletas.'],
+        'link_consumo_caiu' => ['Consumo do link caiu', 'RB MikroTik', 'critico', 'O download do link caiu de repente em relação à média dos últimos 15 minutos (porcentagem e mínimo configurados na RB). Fecha quando o consumo volta.'],
+        'rb_cpu_alta' => ['CPU da RB alta', 'RB MikroTik', 'atencao', 'A CPU da RB ficou acima do limite configurado (padrão 70%) por 3 coletas seguidas. Fecha quando volta abaixo do limite.'],
         'link_cheio' => ['Link acima do limite de uso', 'RB MikroTik', 'atencao', 'O uso do link passou do limite configurado na RB (padrão 90%).'],
         'olt_sem_ping' => ['OLT não responde ao ping', 'OLT', 'critico', 'A OLT parou de responder ao ping.'],
         'olt_sem_resposta' => ['OLT sem resposta na coleta', 'OLT', 'critico', 'O painel não conseguiu ler a OLT por Telnet em 2 coletas seguidas.'],

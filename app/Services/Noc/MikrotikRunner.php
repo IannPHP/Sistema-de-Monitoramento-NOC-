@@ -89,6 +89,8 @@ class MikrotikRunner extends Runner
         $pct = $cap ? 100 * ($samples['wan.rx_bps'] ?? 0) / $cap : 0;
         $lim = config('noc.alerts.wan_usage_pct');
         $this->flag('wan_full', $pct >= $lim, 'link_cheio', "Link acima de {$lim}% da capacidade", 'Consumo do link normalizado', 'link_cheio');
+        $this->cpuAlarm($samples['rb.cpu'] ?? null, $cfg);
+        $this->wanDrop($samples['wan.rx_bps'] ?? null, $now, $cfg);
 
         $this->sessions($r['sessions'], $now, $cfg);
         $samples['pppoe.offline'] = $this->known($r['sessions'], $now, $cfg);
@@ -101,6 +103,66 @@ class MikrotikRunner extends Runner
         $this->usage($r, $now);
         Store::setState($this->key('rb'), $info, $now);
         $this->write($now, $samples);
+    }
+
+    /** Coletas seguidas com a CPU acima do limite. */
+    private int $cpuHigh = 0;
+
+    /** @var array<int, array{0: int, 1: float}> download do link nos últimos 15 min */
+    private array $wanHist = [];
+
+    /** Média de antes da queda de consumo (null = sem queda) e coletas seguidas abaixo. */
+    private ?array $wanDropBase = null;
+
+    private int $wanLow = 0;
+
+    private function cpuAlarm(?float $cpu, array $cfg): void
+    {
+        $lim = $cfg['cpu_alert_pct'];
+        if ($cpu === null || $lim <= 0) {
+            return;
+        }
+        $this->cpuHigh = $cpu >= $lim ? $this->cpuHigh + 1 : 0;
+        $active = ($this->flags['rb_cpu']['active'] ?? false) ? $cpu >= $lim : $this->cpuHigh >= 3;
+        $this->flag('rb_cpu', $active, 'rb_cpu_alta', sprintf('CPU da RB alta: %.0f%% (limite %.0f%%)', $cpu, $lim),
+            sprintf('CPU da RB normalizada: %.0f%%', $cpu), 'equipamento', ['CPU' => sprintf('%.0f%%', $cpu), 'Limite' => sprintf('%.0f%%', $lim)]);
+    }
+
+    /**
+     * Consumo do link caiu de repente: download abaixo de (100 - X)% da média dos 15 min anteriores
+     * em 2 coletas seguidas, se essa média passava do mínimo. Fecha quando volta a 70% da média de antes.
+     */
+    private function wanDrop(?float $bps, int $now, array $cfg): void
+    {
+        if ($bps === null || $cfg['wan_drop_pct'] <= 0) {
+            return;
+        }
+        $mb = fn ($v) => number_format($v / 1e6, 1, ',', '.').' Mbps';
+        if ($this->wanDropBase !== null) {
+            if ($bps >= 0.7 * $this->wanDropBase['avg'] || $now - $this->wanDropBase['ts'] > 7200) {
+                $this->flag('wan_drop', false, 'link_consumo_caiu', '', "Consumo do link normalizado: {$mb($bps)} (antes da queda: {$mb($this->wanDropBase['avg'])})", 'link',
+                    ['Antes da queda' => $mb($this->wanDropBase['avg']), 'Agora' => $mb($bps)]);
+                $this->wanDropBase = null;
+                $this->wanHist = [];
+            }
+
+            return;
+        }
+        // média dos 15 min, sem as 2 últimas coletas (a queda pode ter começado nelas)
+        $old = array_slice($this->wanHist, 0, -2);
+        $avg = count($old) >= 6 ? array_sum(array_column($old, 1)) / count($old) : null;
+        $low = $avg !== null && $avg >= $cfg['wan_drop_min_mbps'] * 1e6 && $bps <= $avg * (1 - $cfg['wan_drop_pct'] / 100);
+        $this->wanLow = $low ? $this->wanLow + 1 : 0;
+        if ($this->wanLow >= 2) {
+            $this->wanDropBase = ['avg' => $avg, 'ts' => $now];
+            $this->wanLow = 0;
+            $this->flag('wan_drop', true, 'link_consumo_caiu', sprintf('Consumo do link caiu: %s → %s (%.0f%% a menos)', $mb($avg), $mb($bps), 100 * (1 - $bps / $avg)), '', 'link',
+                ['Média dos 15 min' => $mb($avg), 'Agora' => $mb($bps), 'Interface' => $cfg['wan_interface']]);
+
+            return;
+        }
+        $this->wanHist[] = [$now, $bps];
+        $this->wanHist = array_values(array_filter($this->wanHist, fn ($h) => $now - $h[0] <= 900));
     }
 
     private function sessions(array $sessions, int $now, array $cfg): void

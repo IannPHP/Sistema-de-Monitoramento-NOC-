@@ -98,6 +98,11 @@ class Device extends Model
             'pppoe_offline_days' => (int) $this->opt('pppoe_offline_days', 30),
             // minutos desconectado até alarmar a queda de um cliente (0 = não alarma cliente por cliente)
             'pppoe_client_down_min' => (int) $this->opt('pppoe_client_down_min', 5),
+            // CPU da RB acima disso por 3 coletas alarma (0 = não alarma)
+            'cpu_alert_pct' => (float) $this->opt('cpu_alert_pct', 70),
+            // queda do consumo do link: caiu pelo menos X% contra a média de 15 min, se a média passava de Y Mbps (0 = não alarma)
+            'wan_drop_pct' => (float) $this->opt('wan_drop_pct', 60),
+            'wan_drop_min_mbps' => (float) $this->opt('wan_drop_min_mbps', 20),
         ];
     }
 

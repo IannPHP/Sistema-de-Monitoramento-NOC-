@@ -157,6 +157,24 @@
     </div>
   </section>
 
+  <section class="fs" data-type="mikrotik">
+    <h2>Alarmes de consumo e CPU <span class="hint">avisa quando acontece e quando normaliza</span></h2>
+    <div class="row">
+      <div class="field"><label for="wan_drop_pct">Consumo do link caiu pelo menos (%)</label>
+        <input id="wan_drop_pct" name="wan_drop_pct" type="number" min="0" max="100" step="any" value="{{ $o('wan_drop_pct', 60) }}">
+        <small>Download comparado com a média dos últimos 15 minutos. 0 = não alarmar.</small>
+      </div>
+      <div class="field"><label for="wan_drop_min_mbps">… quando a média passava de (Mbps)</label>
+        <input id="wan_drop_min_mbps" name="wan_drop_min_mbps" type="number" min="0" step="any" value="{{ $o('wan_drop_min_mbps', 20) }}">
+        <small>Evita alarme de madrugada, com pouco tráfego.</small>
+      </div>
+      <div class="field"><label for="cpu_alert_pct">CPU da RB acima de (%)</label>
+        <input id="cpu_alert_pct" name="cpu_alert_pct" type="number" min="0" max="100" step="any" value="{{ $o('cpu_alert_pct', 70) }}">
+        <small>Por 3 coletas seguidas. 0 = não alarmar.</small>
+      </div>
+    </div>
+  </section>
+
   @php($pn = $device->panel())
   <section class="fs" data-type="host">
     <h2>No painel <span class="hint">onde este host aparece, em que formato e se ele alarma</span></h2>

@@ -564,4 +564,38 @@ class PingPppoeTest extends TestCase
         $this->assertSame([['L0', 'pppoe-out1', '8.8.4.4'], ['L1', 'sfp1', '9.9.9.9']], $d->fresh()->mikrotikConfig()['link_ping']);
         $this->actingAs($admin)->put("/admin/equipamentos/{$d->id}", $base + ['link_ping' => json_encode(['sfp1' => '1.1.1.1;/system reboot'])])->assertSessionHasErrors('link_ping');
     }
+
+    public function test_cpu_alta_e_queda_de_consumo_alarmam_e_normalizam(): void
+    {
+        $d = Device::create(['name' => 'RB', 'type' => 'mikrotik', 'host' => '10.0.0.1', 'port' => 22, 'options' => ['wan_interface' => 'ether1']]);
+        $c = function (float $cpu, float $mbps) {
+            $x = $this->coleta(0);
+            $x['samples']['rb.cpu'] = $cpu;
+            $x['samples']['wan.rx_bps'] = $mbps * 1e6;
+
+            return $x;
+        };
+        $q = [];
+        foreach ([[80, 300], [85, 310], [90, 290]] as $v) { $q[] = $c(...$v); }       // CPU alta 3 coletas
+        foreach (range(1, 8) as $i) { $q[] = $c(30, 300); }                          // CPU normal, consumo ~300
+        $q[] = $c(30, 60); $q[] = $c(30, 50);                                        // consumo despenca 2 coletas
+        $q[] = $c(30, 280);                                                          // volta
+        $r = $this->runner($d, $q);
+        $t = 1000;
+        $r->tick($t += 15); $r->tick($t += 15);
+        $this->assertArrayNotHasKey('rb_cpu', $this->active($r));
+        $r->tick($t += 15);
+        $this->assertSame('atencao', $this->active($r)['rb_cpu']);
+        $r->tick($t += 15);
+        $this->assertArrayNotHasKey('rb_cpu', $this->active($r));
+        foreach (range(2, 8) as $i) { $r->tick($t += 15); }
+        $r->tick($t += 15);
+        $this->assertArrayNotHasKey('wan_drop', $this->active($r));
+        $r->tick($t += 15);
+        $this->assertSame('critico', $this->active($r)['wan_drop']);
+        $r->tick($t += 15);
+        $this->assertArrayNotHasKey('wan_drop', $this->active($r));
+        $this->assertTrue(\DB::table('noc_events')->where('message', 'like', 'Consumo do link normalizado%')->exists());
+        $this->assertTrue(\DB::table('noc_events')->where('message', 'like', 'CPU da RB normalizada%')->exists());
+    }
 }
